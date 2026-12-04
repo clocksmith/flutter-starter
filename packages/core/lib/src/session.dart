@@ -90,7 +90,7 @@ final class SessionHandle {
         retry.add(cleanup);
       }
     }
-    // Preserve original LIFO registration order when failed cleanups are retried.
+    // Preserve LIFO registration order when failed cleanups are retried.
     _cleanups.addAll(retry.reversed);
     _closing = null;
     if (firstError != null) {
@@ -231,8 +231,11 @@ final class SessionCoordinator {
 
   Future<void> _finishDisposal() async {
     await _tail;
-    await _current?._close();
-    _current = null;
-    await _events.close();
+    try {
+      await _current?._close();
+      _current = null;
+    } finally {
+      if (!_events.isClosed) await _events.close();
+    }
   }
 }

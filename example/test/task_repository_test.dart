@@ -246,7 +246,7 @@ void main() {
   });
 
   test(
-    'refresh resolves needsRetry when completed on server and keeps initial list race populated',
+    'refresh resolves needsRetry on completion and populates raced list',
     () async {
       final server = MemoryTaskServer(latency: Duration.zero);
       final repo = repository(server.forAccount(const SessionIdentity('A')));
@@ -309,4 +309,61 @@ void main() {
       expect(list.tasks.first.task!.completed, isTrue);
     },
   );
+
+  test(
+    'refresh sets conflict failure if another writer completed the task',
+    () async {
+      final base = MemoryTaskServer(latency: Duration.zero);
+      final apiA = base.forAccount(const SessionIdentity('A'));
+      final externalApi = _CompletedElsewhereApi(apiA);
+      final repo = repository(externalApi);
+      await repo.refresh('1');
+      externalApi.loseNextWrite = true;
+      await expectLater(
+        repo.complete('1', 'My note'),
+        throwsA(isA<AppFailure>()),
+      );
+      expect((await repo.watch('1').first).needsRetry, isTrue);
+
+      externalApi.externalTask = const Task(
+        id: '1',
+        title: 'Task',
+        revision: 9,
+        versionToken: 'v9',
+        completed: true,
+        note: 'Completed by someone else',
+      );
+      await repo.refresh('1');
+      final conflicted = await repo.watch('1').first;
+      expect(conflicted.needsRetry, isFalse);
+      expect(conflicted.failure, FailureKind.conflict);
+    },
+  );
+}
+
+final class _CompletedElsewhereApi implements TaskApi {
+  _CompletedElsewhereApi(this.inner);
+  final TaskApi inner;
+  bool loseNextWrite = false;
+  Task? externalTask;
+
+  @override
+  Future<List<Task>> list() => inner.list();
+
+  @override
+  Future<Task> read(String id) async => externalTask ?? await inner.read(id);
+
+  @override
+  Future<Task> complete(
+    String id, {
+    required String note,
+    required String etag,
+    required String operationId,
+  }) async {
+    if (loseNextWrite) {
+      loseNextWrite = false;
+      throw const AppFailure(FailureKind.unavailable);
+    }
+    return inner.complete(id, note: note, etag: etag, operationId: operationId);
+  }
 }

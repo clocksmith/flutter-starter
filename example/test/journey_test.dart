@@ -108,7 +108,7 @@ void main() {
   });
 
   testWidgets(
-    'lost response shows single retry completion action and preserves note across back navigation',
+    'lost response keeps single retry button and preserves note on return',
     (tester) async {
       final coordinator = SessionCoordinator();
       addTearDown(() async {

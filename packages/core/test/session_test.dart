@@ -107,7 +107,7 @@ void main() {
   });
 
   test(
-    'preserves LIFO retry order, records sign-out diagnostic, and retries failed dispose',
+    'preserves LIFO retries, records sign-out, and retries failed dispose',
     () async {
       final records = <Map<String, Object>>[];
       final coordinator = SessionCoordinator(
@@ -143,7 +143,11 @@ void main() {
         }
       });
 
+      final done = Completer<void>();
+      coordinator.watch().listen((_) {}, onDone: done.complete);
+
       await expectLater(coordinator.dispose(), throwsA(isA<AppFailure>()));
+      await done.future;
       await coordinator.dispose();
       expect(order, ['second', 'first', 'second', 'first']);
     },

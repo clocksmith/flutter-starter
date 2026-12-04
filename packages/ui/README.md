@@ -25,27 +25,34 @@ class ExampleApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
     theme: createUiTheme(seedColor: const Color(0xFF315B54)),
-    home: PageSurface(
-      title: 'Tasks',
-      children: [
-        const SectionHeading(title: 'Your workspace'),
-        AsyncContent(
-          loadingLabel: 'Loading tasks',
-          emptyLabel: 'No tasks',
-          retryLabel: 'Retry',
-          content: ContentCard(
-            children: [
-              const BodyCopy('Review the release checklist.'),
-              ActionButton(
-                label: 'Complete task',
-                pendingLabel: 'Saving',
-                onPressed: () => showNotice(context, 'Saved.'),
-              ),
-            ],
-          ),
+    home: const _ExampleHome(),
+  );
+}
+
+class _ExampleHome extends StatelessWidget {
+  const _ExampleHome();
+
+  @override
+  Widget build(BuildContext context) => PageSurface(
+    title: 'Tasks',
+    children: [
+      const SectionHeading(title: 'Your workspace'),
+      AsyncContent(
+        loadingLabel: 'Loading tasks',
+        emptyLabel: 'No tasks',
+        retryLabel: 'Retry',
+        content: ContentCard(
+          children: [
+            const BodyCopy('Review the release checklist.'),
+            ActionButton(
+              label: 'Complete task',
+              pendingLabel: 'Saving',
+              onPressed: () => showNotice(context, 'Saved.'),
+            ),
+          ],
         ),
-      ],
-    ),
+      ),
+    ],
   );
 }
 ```

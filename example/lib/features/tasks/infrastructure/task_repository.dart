@@ -88,7 +88,7 @@ final class SessionTaskRepository implements TaskRepository {
     try {
       await future;
     } on AppFailure {
-      // Session cancellation and resource failures are exposed through snapshots.
+      // Cancellation and resource failures are exposed through snapshots.
     }
   }
 
@@ -131,8 +131,12 @@ final class SessionTaskRepository implements TaskRepository {
     }
     final latest = _confirmed[task.id];
     if (latest != null && latest.completed && !_inFlight.containsKey(task.id)) {
-      _operations.remove(task.id);
-      _failures.remove(task.id);
+      final pendingOp = _operations.remove(task.id);
+      if (pendingOp != null && latest.note != pendingOp.note) {
+        _failures[task.id] = FailureKind.conflict;
+      } else {
+        _failures.remove(task.id);
+      }
     }
   }
 
