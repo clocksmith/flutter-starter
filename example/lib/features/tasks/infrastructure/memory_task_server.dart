@@ -73,17 +73,18 @@ final class _AccountApi implements TaskApi {
     required String operationId,
   }) async {
     server.completionRequests++;
-    final behavior =
-        server._nextCompletion.remove(identity) ?? CompletionBehavior.succeed;
-    await Future<void>.delayed(server.latency);
     final key = (identity, operationId);
     final previous = server._results[key];
     if (previous != null) {
+      await Future<void>.delayed(server.latency);
       if (previous.$1 != id || previous.$2 != note || previous.$3 != etag) {
         throw const AppFailure(FailureKind.validation);
       }
       return previous.$4;
     }
+    final behavior =
+        server._nextCompletion.remove(identity) ?? CompletionBehavior.succeed;
+    await Future<void>.delayed(server.latency);
     if (behavior == CompletionBehavior.reject) {
       throw const AppFailure(FailureKind.validation);
     }

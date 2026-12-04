@@ -2,7 +2,7 @@
 
 **Status:** Canonical ownership and lifecycle contract for this starter. The task
 reference is implemented with synthetic accounts and an in-memory server. The
-broader production capabilities described in the [architecture guide](guide.md)
+broader production capabilities described in the [design guide](guide.md)
 require their own adapters and device evidence; they are not implied by the
 starter's tests.
 
@@ -46,8 +46,8 @@ meaning; behavior tests own observable correctness. Do not add exemptions to
 accommodate misplaced code.
 
 The reusable ui package has no core, account, repository, or provider dependency.
-`SessionGate` now belongs to `example/lib/app/session_gate.dart`; applications
-copy that composition boundary instead of importing it from ui. Task screens
+`SessionGate` belongs to `example/lib/app/session_gate.dart`; applications copy
+that composition boundary instead of importing it from ui. Task screens
 receive navigation and optional demo controls as callbacks. Their
 `taskRepositoryProvider` exposes `TaskRepository`, and app composition creates,
 registers, and closes the concrete implementation. Fake failure controls are
@@ -55,7 +55,7 @@ account-bound so an action for one account cannot affect another account's next
 request.
 
 `tool/` owns deterministic architecture enforcement, its negative fixtures and
-the validation command. Change `tool/architecture.json` and this guide together
+the validation command. Change `tool/architecture.json` and this contract together
 when deliberately moving a boundary; do not exempt violations to make CI green.
 
 Run `bash tool/check.sh` for formatting, analysis, architecture checks and their
@@ -64,6 +64,6 @@ CI additionally compiles the example for web. Account replacement, late results,
 draft disposal, keyboard actions, semantics, narrow layouts, and enlarged text
 are regression targets. Native-device runs remain a separate acceptance step.
 
-The design rationale behind these rules, the layer-by-layer guidance and the
-source notes are in the [architecture guide](guide.md). This file is the
-enforced contract; the guide does not add rules.
+The design rationale behind these rules and broader app architecture notes live
+in the [design guide](guide.md). This file is the enforced contract; the guide
+does not add rules.

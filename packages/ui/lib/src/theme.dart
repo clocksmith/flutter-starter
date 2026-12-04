@@ -149,7 +149,7 @@ ThemeData createUiTheme({
         side: WidgetStateProperty.resolveWith(
           (states) => BorderSide(
             color: states.contains(WidgetState.focused)
-                ? colors.onPrimary
+                ? colors.onSurface
                 : Colors.transparent,
             width: 2,
           ),

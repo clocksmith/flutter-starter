@@ -34,6 +34,8 @@ final class TaskResource {
     this.loading = false,
     this.pending = false,
     this.needsRetry = false,
+    this.pendingNote,
+    this.readFailure,
     this.failure,
   });
 
@@ -42,6 +44,8 @@ final class TaskResource {
   final bool loading;
   final bool pending;
   final bool needsRetry;
+  final String? pendingNote;
+  final FailureKind? readFailure;
   final FailureKind? failure;
 }
 
@@ -50,12 +54,14 @@ final class TaskListResource {
     required this.sessionKey,
     required List<TaskResource> tasks,
     this.loading = false,
+    this.loaded = false,
     this.failure,
   }) : tasks = List.unmodifiable(tasks);
 
   final SessionKey sessionKey;
   final List<TaskResource> tasks;
   final bool loading;
+  final bool loaded;
   final FailureKind? failure;
 }
 

@@ -12,7 +12,10 @@ class PageSurface extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(title)),
     body: SingleChildScrollView(
-      child: ContentArea(child: Section(children: children)),
+      child: SafeArea(
+        top: false,
+        child: ContentArea(child: Section(children: children)),
+      ),
     ),
   );
 }
@@ -142,6 +145,12 @@ class ActionTile extends StatelessWidget {
     child: Semantics(
       button: true,
       child: InkWell(
+        focusColor: Theme.of(
+          context,
+        ).colorScheme.primary.withValues(alpha: .16),
+        hoverColor: Theme.of(
+          context,
+        ).colorScheme.primary.withValues(alpha: .07),
         onTap: onPressed,
         child: Padding(
           padding: const EdgeInsets.all(20),
@@ -218,22 +227,30 @@ class NoteInput extends StatelessWidget {
     required this.label,
     required this.hint,
     this.readOnly = false,
+    this.errorText,
   });
   final TextEditingController controller;
   final String label;
   final String hint;
   final bool readOnly;
+  final String? errorText;
 
   @override
   Widget build(BuildContext context) => TextField(
     controller: controller,
     readOnly: readOnly,
-    decoration: InputDecoration(labelText: label, hintText: hint),
+    decoration: InputDecoration(
+      labelText: label,
+      hintText: hint,
+      errorText: errorText,
+    ),
     minLines: 2,
     maxLines: 5,
   );
 }
 
 void showNotice(BuildContext context, String text) {
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  ScaffoldMessenger.of(context)
+    ..clearSnackBars()
+    ..showSnackBar(SnackBar(content: Text(text)));
 }

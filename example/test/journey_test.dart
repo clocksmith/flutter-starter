@@ -106,4 +106,49 @@ void main() {
     expect(find.text('B: Plan the first release'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets(
+    'lost response shows single retry completion action and preserves note across back navigation',
+    (tester) async {
+      final coordinator = SessionCoordinator();
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        final closing = coordinator.dispose();
+        await tester.pump();
+        await closing;
+      });
+      final server = MemoryTaskServer(latency: Duration.zero);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sessionCoordinatorProvider.overrideWithValue(coordinator),
+            taskRepositoryProvider.overrideWith(createTaskRepository),
+            memoryServerProvider.overrideWithValue(server),
+          ],
+          child: const StarterApp(),
+        ),
+      );
+      await tapText(tester, Strings.accountA);
+      await tester.pumpAndSettle();
+      await tapText(tester, 'A: Plan the first release');
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Preserved note');
+      await tester.pump();
+      await tapText(tester, Strings.loseNext);
+      await tester.pump();
+      await tapText(tester, Strings.complete);
+      await tester.pumpAndSettle();
+
+      expect(find.text(Strings.retryCompletion), findsOneWidget);
+      expect(find.text(Strings.retry), findsNothing);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tapText(tester, 'A: Plan the first release');
+      await tester.pumpAndSettle();
+      expect(find.text('Preserved note'), findsOneWidget);
+      expect(find.text(Strings.retryCompletion), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 }

@@ -16,7 +16,9 @@ abstract final class Strings {
   static const noteHint = 'What did you get done?';
   static const simulations = 'Try a recovery flow';
   static const loading = 'Loading tasks';
+  static const detailLoading = 'Loading task';
   static const empty = 'No tasks';
+  static const detailEmpty = 'Task not found';
   static const retry = 'Retry';
   static const refresh = 'Refresh';
   static const note = 'Completion note';
@@ -49,4 +51,15 @@ abstract final class Strings {
     FailureKind.sessionExpired => 'Sign in again to continue.',
     FailureKind.unexpected => 'Something went wrong. Try again.',
   };
+
+  static String loadFailure(FailureKind kind, {bool isList = false}) =>
+      switch (kind) {
+        FailureKind.unavailable =>
+          isList
+              ? 'Could not load tasks. Try again.'
+              : 'Could not load task. Try again.',
+        FailureKind.validation =>
+          isList ? 'Could not load tasks.' : 'Task could not be found.',
+        _ => failure(kind),
+      };
 }

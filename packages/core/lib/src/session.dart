@@ -64,21 +64,34 @@ final class SessionHandle {
 
   Future<void> _close() {
     _revoke();
-    return _closing ??= _drain();
+    final existing = _closing;
+    if (existing != null) return existing;
+    late final Future<void> closing;
+    closing = _drain().then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stack) {
+        if (identical(_closing, closing)) _closing = null;
+        return Future<void>.error(error, stack);
+      },
+    );
+    return _closing = closing;
   }
 
   Future<void> _drain() async {
     Object? firstError;
     final pending = List<SessionCleanup>.of(_cleanups.reversed);
     _cleanups.clear();
+    final retry = <SessionCleanup>[];
     for (final cleanup in pending) {
       try {
         await cleanup();
       } catch (error) {
         firstError ??= error;
-        _cleanups.add(cleanup);
+        retry.add(cleanup);
       }
     }
+    // Preserve original LIFO registration order when failed cleanups are retried.
+    _cleanups.addAll(retry.reversed);
     _closing = null;
     if (firstError != null) {
       throw AppFailure(FailureKind.unexpected, cause: firstError);
@@ -148,6 +161,12 @@ final class SessionCoordinator {
         if (_disposed || generation != _generation) return;
         if (identity == null) {
           _publish(const SessionState._(SessionStatus.signedOut));
+          diagnostics.record(
+            const DiagnosticEvent(
+              operation: DiagnosticOperation.sessionTransition,
+              outcome: DiagnosticOutcome.succeeded,
+            ),
+          );
           return;
         }
         final handle = SessionHandle._(
@@ -198,16 +217,22 @@ final class SessionCoordinator {
     ++_generation;
     _current?._revoke();
     _publish(const SessionState._(SessionStatus.closed));
-    return _disposing = _finishDisposal();
+    late final Future<void> disposing;
+    disposing = _finishDisposal().then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stack) {
+        // Allow callers to retry dispose() if a cleanup hook threw.
+        if (identical(_disposing, disposing)) _disposing = null;
+        return Future<void>.error(error, stack);
+      },
+    );
+    return _disposing = disposing;
   }
 
   Future<void> _finishDisposal() async {
     await _tail;
-    try {
-      await _current?._close();
-      _current = null;
-    } finally {
-      await _events.close();
-    }
+    await _current?._close();
+    _current = null;
+    await _events.close();
   }
 }

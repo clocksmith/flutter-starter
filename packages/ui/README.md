@@ -11,6 +11,43 @@ Flutter components using Material theme roles and app-provided strings. Has no c
 - `SectionHeading`, `BodyCopy`, `StatusBadge`: semantic content roles without feature decisions.
 - `ActionTile`, `SecondaryAction`, `NoteInput`: reusable interactions receiving data and callbacks.
 
-Apps provide loading, retry, failure, and button labels from their localization catalog. AsyncContent accepts already-mapped safe messages; it never renders an exception. PageSurface scrolls long content. Session gates, private navigation, and account cleanup belong to app composition. The example supplies its own SessionGate; ui no longer exports it.
+Apps provide loading, retry, failure, and button labels from their localization catalog. `AsyncContent` accepts already-mapped safe messages; it never renders an exception. `PageSurface` scrolls long content. Session gates, private navigation, and account cleanup belong to app composition (see `example/lib/app/session_gate.dart`).
+
+## Usage
+
+```dart
+import 'package:flutter/material.dart';
+import 'package:ui/ui.dart';
+
+class ExampleApp extends StatelessWidget {
+  const ExampleApp({super.key});
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    theme: createUiTheme(seedColor: const Color(0xFF315B54)),
+    home: PageSurface(
+      title: 'Tasks',
+      children: [
+        const SectionHeading(title: 'Your workspace'),
+        AsyncContent(
+          loadingLabel: 'Loading tasks',
+          emptyLabel: 'No tasks',
+          retryLabel: 'Retry',
+          content: ContentCard(
+            children: [
+              const BodyCopy('Review the release checklist.'),
+              ActionButton(
+                label: 'Complete task',
+                pendingLabel: 'Saving',
+                onPressed: () => showNotice(context, 'Saved.'),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+```
 
 These components implement presentation behavior. Repositories must still coalesce duplicate commands and enforce data ownership. Run `flutter test` from this directory.

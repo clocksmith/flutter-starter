@@ -105,4 +105,47 @@ void main() {
       throwsStateError,
     );
   });
+
+  test(
+    'preserves LIFO retry order, records sign-out diagnostic, and retries failed dispose',
+    () async {
+      final records = <Map<String, Object>>[];
+      final coordinator = SessionCoordinator(
+        diagnostics: Diagnostics(sink: records.add),
+      );
+      await coordinator.activate(const SessionIdentity('A'));
+      await coordinator.signOut();
+      expect(
+        records.where(
+          (record) =>
+              record['operation'] == 'sessionTransition' &&
+              record['outcome'] == 'succeeded',
+        ),
+        hasLength(2),
+      );
+
+      await coordinator.activate(const SessionIdentity('A'));
+      final order = <String>[];
+      var failFirst = true;
+      var failSecond = true;
+      coordinator.state.session!.registerCleanup(() {
+        order.add('first');
+        if (failFirst) {
+          failFirst = false;
+          throw StateError('first cleanup error');
+        }
+      });
+      coordinator.state.session!.registerCleanup(() {
+        order.add('second');
+        if (failSecond) {
+          failSecond = false;
+          throw StateError('second cleanup error');
+        }
+      });
+
+      await expectLater(coordinator.dispose(), throwsA(isA<AppFailure>()));
+      await coordinator.dispose();
+      expect(order, ['second', 'first', 'second', 'first']);
+    },
+  );
 }

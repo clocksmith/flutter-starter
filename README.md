@@ -20,7 +20,6 @@ Put Flutter 3.47.5 on PATH, then:
 ```sh
 git clone https://github.com/clocksmith/flutter-starter.git flutter_starter
 cd flutter_starter
-flutter pub get
 bash tool/check.sh
 cd example
 flutter run
@@ -93,7 +92,7 @@ The example persists no task data, notes, credentials, or pending writes. Authen
 
 ## Reference
 
-The design follows the [architecture guide](docs/guide.md); the enforced rules are the [architecture contract](docs/architecture.md). Package public APIs are intentionally small. See the package READMEs and [example README](example/README.md) for customization and the concrete journey.
+The enforced ownership and lifecycle rules live in the [architecture contract](docs/architecture.md); broader mobile design notes live in [the design guide](docs/guide.md). Package public APIs are intentionally small. See the package READMEs and [example README](example/README.md) for customization and the concrete journey.
 
 ## Architecture checks
 
@@ -105,10 +104,10 @@ operations behind domain contracts and new device plugins in infrastructure.
 See the [enforced ownership contract](docs/architecture.md#enforced-ownership-in-this-repository)
 for exact scope and limitations.
 
-`SessionGate` is app composition, at `example/lib/app/session_gate.dart`; it is no
-longer exported by ui. Task screens bind contract-typed providers to reusable
-components. App composition supplies repository implementations, navigation, and
-optional demo controls.
+`SessionGate` lives in app composition at `example/lib/app/session_gate.dart`,
+keeping `packages/ui` independent of session state. Task screens bind
+contract-typed providers to reusable components. App composition supplies
+repository implementations, navigation, and optional demo controls.
 
 ## Validation
 
