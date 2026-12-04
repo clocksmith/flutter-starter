@@ -42,50 +42,44 @@ Do not create a class for every box in a diagram. A simple read-only screen may 
 
 ### Suggested project tree
 
+An illustrative layout for an application built on top of the starter packages (this checkout keeps reusable packages under `packages/` and the runnable app under `example/`):
+
 ```text
-AGENTS.md                        # root contract; links the canonical architecture map
-CLAUDE.md                        # optional link to AGENTS.md, never a second rule set
+AGENTS.md                        # root contract; links docs/architecture.md
 analysis_options.yaml            # analyzer and lint policy
 docs/
-  architecture.md                # layer map, dependency rules, system diagrams
-  style.md                       # naming, imports, errors, tests, documentation
+  architecture.md                # enforced layer map and lifecycle contract
+  guide.md                       # design background for larger apps
 lib/
-  main.dart                         # selects environment and calls bootstrap
+  main.dart                      # selects environment and sets up root ProviderScope
   app/
-    app.dart                        # MaterialApp.router / CupertinoApp.router
-    bootstrap.dart                  # initialize, ProviderScope overrides
-    router.dart                     # routes, deep links, guards
-    lifecycle.dart                  # app resume, foreground refresh
+    app.dart                     # MaterialApp / routes
+    providers.dart               # Riverpod composition overrides
+    session_gate.dart            # keys private subtrees per SessionKey
   design_system/
-    tokens/                         # semantic colors, type, spacing, radii, motion
-    theme/                          # light/dark ThemeData, ThemeExtensions
-    components/                     # buttons, fields, cards, feedback, layout
-    catalog/                        # component previews and usage examples
-  l10n/                             # ARB messages and generated localizations
+    tokens/                      # semantic colors, type, spacing, radii, motion
+    theme/                       # light/dark ThemeData, ThemeExtensions
+    components/                  # buttons, fields, cards, feedback, layout
+  l10n/                          # localization catalog or ARB messages
   core/
-    error/                          # shared failure categories; no widgets
-    network/                        # transport policy and connectivity signals
-    observability/                  # logging, traces, analytics interfaces
-    platform/                       # notifications, files, secure storage interfaces
+    error/                       # shared failure categories; no widgets
+    network/                     # transport policy and connectivity signals
+    observability/               # diagnostics and safe tracing interfaces
+    platform/                    # platform service interfaces
   features/
     tasks/
-      README.md                   # purpose, boundaries, flow diagram, use cases
-      architecture.yaml           # optional machine-readable exports/dependencies
-      domain/                       # Task, TaskId, TaskRepository contract
-      application/                  # CompleteTask, if it adds meaningful logic
+      domain/                    # Task, TaskResource, TaskListResource, TaskRepository
+      application/               # CompleteTask, if cross-repository logic requires it
       infrastructure/
-        api/                        # task DTOs, endpoint adapter, mappings
-        local/                      # optional persisted cache
-        task_repository_impl.dart
+        task_api.dart            # transport interface and adapters
+        task_repository.dart        # SessionTaskRepository reconciliation
       presentation/
-        task_list_screen.dart
-        task_list_controller.dart    # Riverpod state and commands
-        task_list_state.dart         # immutable screen state if needed
-        widgets/                    # feature-only widgets
-      tasks_providers.dart           # dependency composition for this feature
+        task_screens.dart           # list/detail views and local draft controller
+        task_providers.dart         # Riverpod providers for repository snapshots
 test/
-  features/tasks/                   # domain, repository, provider, widget tests
-integration_test/                  # critical complete-device journeys
+  task_repository_test.dart         # domain, repository, and race tests
+  journey_test.dart                 # widget journey tests
+integration_test/                   # critical complete-device journeys
 ```
 
 Put code that changes for one feature beside that feature. Put code in `core/` only after at least two features truly need the same contract or behavior. The app's composition root can depend on all layers; it is the deliberate exception to the inward dependency rule. Enforce forbidden imports with a dependency check in CI rather than relying only on a diagram.
@@ -160,7 +154,7 @@ Make stream lifetimes testable. The repository exposes one resource stream per s
 
 ### Isolate accounts through one explicit session lifecycle
 
-Use one root `ProviderScope` and a session coordinator owned by the app shell. The coordinator publishes an immutable `SessionKey(accountId, tenantId, generation)` for an authenticated session; `tenantId` is optional for products without tenants. Change the generation on logout, account or tenant replacement, and a new sign-in, including signing back into the same account. Ordinary token refresh keeps the generation. The key is an identity boundary, not a credential.
+Use one root `ProviderScope` and a session coordinator owned by the app shell. The coordinator publishes an immutable `SessionKey` carrying `SessionIdentity(accountId, tenantId: ...)` and a coordinator-scoped `generation` for an authenticated session; `tenantId` is optional for products without tenants. Change the generation on logout, account or tenant replacement, and a new sign-in, including signing back into the same account. Ordinary token refresh keeps the generation. The key is an identity boundary, not a credential.
 
 | Owner | Required dependency and behavior |
 |---|---|
@@ -224,12 +218,12 @@ Repository **interfaces** express operations in the user's language:
 
 ```dart
 abstract interface class TaskRepository {
-  Stream<TaskListResource> watchList(TaskQuery query);
-  Future<void> refreshList(TaskQuery query);
-  Stream<TaskResource> watch(TaskId id);
-  Future<void> refresh(TaskId id);
-  Future<void> complete(TaskId id, {required String note});
-  Future<void> retryCompletion(TaskId id);
+  Stream<TaskListResource> watchList();
+  Stream<TaskResource> watch(String id);
+  Future<void> refreshList();
+  Future<void> refresh(String id);
+  Future<void> complete(String id, String note);
+  Future<void> retryCompletion(String id);
 }
 ```
 
@@ -384,11 +378,11 @@ For a new backend, start with the list/detail reads and completion handler shari
 
 Build one runnable reference feature: **open a task list, view detail, edit a completion note, complete the task, recover from failure, and switch accounts**. The note is an unsent draft until completion; this journey needs no separate draft-persistence or general task-editing API.
 
-1. Define `Task`, `TaskId`, `TaskQuery`, allowed status transitions, list/detail resource contracts, and `TaskRepository.complete` in the feature domain.
+1. Define `Task`, `TaskResource`, `TaskListResource`, and `TaskRepository` in the feature domain.
 2. Agree on `GET /tasks`, `GET /tasks/{id}`, and `POST /tasks/{id}/complete`. Specify complete representations, monotonic task revisions, strong ETags, pagination, and typed errors. Completion sends `Idempotency-Key` and the original strong ETag in `If-Match`. After authentication and authorization, the server checks idempotent replay before reevaluating the original precondition; bind the key to the account, tenant, operation, and original payload, rejecting reuse with different input.
 3. Implement `TaskApi` against an in-memory transport first, then HTTP. It knows request/response shapes and DTOs, but no widgets. The fake transport can hold, release, fail, or lose individual responses deterministically.
 4. Implement the repository's shared entity map, query records, pending operations, and `TaskResource`/`TaskListResource` projections. Use the same merge and operation logic with both transports. Add a local store only if the feature's freshness or offline contract needs it.
-5. Expose the repository through a session-dependent Riverpod provider using Section 3's lifecycle. Resource providers watch that repository and subscribe to `watchList(query)` or `watch(taskId)`.
+5. Expose the repository through a session-dependent Riverpod provider using Section 3's lifecycle. Resource providers watch that repository and subscribe to `watchList()` or `watch(taskId)`.
 6. Invoke `complete()` directly or through `TaskDetailController` when transient workflow feedback needs an owner. Use `Notifier` or `AsyncNotifier` according to the workflow. The repository coalesces duplicate taps, owns the optimistic overlay, and reconciles the result. Controllers never patch or invalidate a second task cache.
 7. Build list and detail screens from the design-system components used by this journey. Pass task IDs through navigation and keep the unsent note in local input state. Render explicit loading, empty, content, and failure states; disable duplicate actions while pending. Key private navigation by the session identity.
 8. Test the domain transition, transport contract, repository merge, provider lifetimes, visible states, and one device path through the API test server. Include lost responses, conflict, stale list reads, disposal, logout, same-account reauthentication, account replacement, and diagnostic redaction.
@@ -407,7 +401,7 @@ When implemented, the first feature is complete when the following fixtures and 
 
 An in-memory transport makes the journey runnable before a server exists. The HTTP adapter must pass the same fixtures before replacing it. No use-case class is needed for this single-repository command unless a real cross-repository rule appears.
 
-Keep the reference in the future Flutter app as the ordinary `features/tasks/` implementation with matching `test/features/tasks/` tests and one `integration_test/task_journey_test.dart`. Its README must give exact run/test commands and describe two synthetic accounts, shared task IDs across accounts, deterministic revision fixtures, and response-failure controls. Document which provider owns each state and how to substitute the transport. A contributor should be able to run and copy this feature without inventing lifecycle or reconciliation rules. Keep the reference current as the app evolves; a folder tree or this document alone does not satisfy the executable requirement.
+Keep the reference in `example/lib/features/tasks/` with matching tests (`example/test/task_repository_test.dart`, `example/test/journey_test.dart`, `example/test/provider_test.dart`, `example/test/session_gate_test.dart`) and `example/integration_test/task_journey_test.dart`. Document which provider owns each state and how to substitute the transport. A contributor should be able to run and copy this feature without inventing lifecycle or reconciliation rules. Keep the reference current as the app evolves; a folder tree or this document alone does not satisfy the executable requirement.
 
 ```mermaid
 sequenceDiagram

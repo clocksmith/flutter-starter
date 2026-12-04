@@ -71,6 +71,7 @@ TaskRepository? createTaskRepository(Ref ref) {
     session: session,
     api: ref.watch(taskApiFactoryProvider)(session.key.identity),
     newOperationId: ref.watch(operationIdProvider),
+    diagnostics: ref.read(sessionCoordinatorProvider).diagnostics,
   );
   ref.onDispose(() => unawaited(repository.close()));
   return repository;

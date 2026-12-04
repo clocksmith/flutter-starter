@@ -31,6 +31,7 @@ final class SessionTaskRepository implements TaskRepository {
   final Map<String, Task> _confirmed = {};
   final Map<String, _Completion> _operations = {};
   final Map<String, Future<void>> _inFlight = {};
+  final Map<String, FailureKind> _readFailures = {};
   final Map<String, FailureKind> _failures = {};
   final Map<String, int> _readGenerations = {};
   final Set<String> _loading = {};
@@ -69,6 +70,8 @@ final class SessionTaskRepository implements TaskRepository {
       loading: _loading.contains(id),
       pending: pending,
       needsRetry: operation != null && !pending,
+      pendingNote: operation?.note,
+      readFailure: _readFailures[id],
       failure: _failures[id],
     );
   }
@@ -77,8 +80,17 @@ final class SessionTaskRepository implements TaskRepository {
     sessionKey: session.key,
     tasks: _ids.map(_resource).toList(),
     loading: _listLoading,
+    loaded: _listLoaded,
     failure: _listFailure,
   );
+
+  Future<void> _ignoreFailure(Future<void> future) async {
+    try {
+      await future;
+    } on AppFailure {
+      // Session cancellation and resource failures are exposed through snapshots.
+    }
+  }
 
   Stream<T> _watch<T>(T Function() snapshot, void Function() ensureLoaded) =>
       Stream.multi((controller) {
@@ -100,13 +112,15 @@ final class SessionTaskRepository implements TaskRepository {
 
   @override
   Stream<TaskListResource> watchList() => _watch(_list, () {
-    if (!_listLoaded && !_listLoading) unawaited(refreshList());
+    if (!_listLoaded && !_listLoading) {
+      unawaited(_ignoreFailure(refreshList()));
+    }
   });
 
   @override
   Stream<TaskResource> watch(String id) => _watch(() => _resource(id), () {
     if (!_confirmed.containsKey(id) && !_loading.contains(id)) {
-      unawaited(refresh(id));
+      unawaited(_ignoreFailure(refresh(id)));
     }
   });
 
@@ -115,6 +129,11 @@ final class SessionTaskRepository implements TaskRepository {
     if (current == null || task.revision > current.revision) {
       _confirmed[task.id] = task;
     }
+    final latest = _confirmed[task.id];
+    if (latest != null && latest.completed && !_inFlight.containsKey(task.id)) {
+      _operations.remove(task.id);
+      _failures.remove(task.id);
+    }
   }
 
   @override
@@ -122,6 +141,7 @@ final class SessionTaskRepository implements TaskRepository {
     _checkActive();
     final generation = ++_listGeneration;
     final mutation = _mutationGeneration;
+    final stopwatch = Stopwatch()..start();
     _listLoading = true;
     _listFailure = null;
     _emit();
@@ -131,13 +151,29 @@ final class SessionTaskRepository implements TaskRepository {
       for (final task in tasks) {
         _merge(task);
       }
-      if (mutation == _mutationGeneration) {
+      if (mutation == _mutationGeneration || !_listLoaded) {
         _ids = tasks.map((task) => task.id).toSet().toList();
         _listLoaded = true;
       }
+      diagnostics.record(
+        DiagnosticEvent(
+          operation: DiagnosticOperation.read,
+          outcome: DiagnosticOutcome.succeeded,
+          elapsed: stopwatch.elapsed,
+        ),
+      );
     } catch (error) {
       if (_active && generation == _listGeneration) {
-        _listFailure = _kind(error);
+        final failure = _kind(error);
+        _listFailure = failure;
+        diagnostics.record(
+          DiagnosticEvent(
+            operation: DiagnosticOperation.read,
+            outcome: DiagnosticOutcome.failed,
+            failure: failure,
+            elapsed: stopwatch.elapsed,
+          ),
+        );
       }
     } finally {
       if (_active && generation == _listGeneration) {
@@ -152,16 +188,33 @@ final class SessionTaskRepository implements TaskRepository {
     _checkActive();
     final generation = (_readGenerations[id] ?? 0) + 1;
     _readGenerations[id] = generation;
+    final stopwatch = Stopwatch()..start();
     _loading.add(id);
-    _failures.remove(id);
+    _readFailures.remove(id);
     _emit();
     try {
       final task = await api.read(id);
       if (!_active || generation != _readGenerations[id]) return;
       _merge(task);
+      diagnostics.record(
+        DiagnosticEvent(
+          operation: DiagnosticOperation.refresh,
+          outcome: DiagnosticOutcome.succeeded,
+          elapsed: stopwatch.elapsed,
+        ),
+      );
     } catch (error) {
       if (_active && generation == _readGenerations[id]) {
-        _failures[id] = _kind(error);
+        final failure = _kind(error);
+        _readFailures[id] = failure;
+        diagnostics.record(
+          DiagnosticEvent(
+            operation: DiagnosticOperation.refresh,
+            outcome: DiagnosticOutcome.failed,
+            failure: failure,
+            elapsed: stopwatch.elapsed,
+          ),
+        );
       }
     } finally {
       if (_active && generation == _readGenerations[id]) {
@@ -212,6 +265,7 @@ final class SessionTaskRepository implements TaskRepository {
     _Completion operation,
     Completer<void> completer,
   ) async {
+    final stopwatch = Stopwatch()..start();
     try {
       final task = await api.complete(
         id,
@@ -222,10 +276,13 @@ final class SessionTaskRepository implements TaskRepository {
       _checkActive();
       _merge(task);
       _operations.remove(id);
+      _readFailures.remove(id);
+      _failures.remove(id);
       diagnostics.record(
-        const DiagnosticEvent(
+        DiagnosticEvent(
           operation: DiagnosticOperation.submit,
           outcome: DiagnosticOutcome.succeeded,
+          elapsed: stopwatch.elapsed,
         ),
       );
       completer.complete();
@@ -236,15 +293,19 @@ final class SessionTaskRepository implements TaskRepository {
         if (kind != FailureKind.unavailable && kind != FailureKind.unexpected) {
           _operations.remove(id);
         }
+        if (kind == FailureKind.conflict) {
+          unawaited(_ignoreFailure(refresh(id)));
+        }
         diagnostics.record(
           DiagnosticEvent(
             operation: DiagnosticOperation.submit,
             outcome: DiagnosticOutcome.failed,
             failure: kind,
+            elapsed: stopwatch.elapsed,
           ),
         );
       }
-      completer.completeError(AppFailure(kind), stack);
+      completer.completeError(AppFailure(kind, cause: error), stack);
     } finally {
       // The caller observes this future; awaiting it here would await ourselves.
       // ignore: unawaited_futures
@@ -262,8 +323,14 @@ final class SessionTaskRepository implements TaskRepository {
     _closed = true;
     _confirmed.clear();
     _operations.clear();
+    _inFlight.clear();
+    _readFailures.clear();
     _failures.clear();
+    _loading.clear();
     _ids = [];
+    _listLoaded = false;
+    _listLoading = false;
+    _listFailure = null;
     return _closing = _events.close();
   }
 }

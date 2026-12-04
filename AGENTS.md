@@ -7,7 +7,7 @@ Build reusable packages named `core` and `ui`, plus a runnable example that cons
 
 ## Architecture
 
-- Follow the ownership and lifecycle rules in the [architecture guide](docs/architecture.md).
+- Follow the ownership and lifecycle rules in the [architecture contract](docs/architecture.md).
 - `packages/core` is pure Dart: session lifecycle, typed failures, and safe diagnostics. It imports no Flutter, Riverpod, transport client, or app feature.
 - `packages/ui` contains Flutter components, layout, and accessibility. Apps supply localized text, themes, routes, and feature behavior.
 - The example owns task models, repository reconciliation, transport adapters, Riverpod composition, session gates, and navigation.
@@ -17,7 +17,7 @@ Build reusable packages named `core` and `ui`, plus a runnable example that cons
 
 ## Validation
 
-- `tool/architecture.json` defines checked ownership; [the architecture guide](docs/architecture.md) owns the component map and lifecycle rules.
+- `tool/architecture.json` defines checked ownership; [the architecture contract](docs/architecture.md) owns the component map and lifecycle rules.
 - Run the touched package's tests (`dart test` in `packages/core`, `flutter test` in `packages/ui` or `example`); reserve the full `tool/check.sh` for releases and cross-package or `tool/` changes.
 - Add meaningful tests for lifecycle races, stale responses, cleanup, and component interaction.
 - Keep documentation explicit about fake authentication, missing production adapters, and device validation.

@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:core/core.dart';
 import 'package:flutter/widgets.dart'
-    show BuildContext, Widget, VoidCallback, ValueChanged;
+    show BuildContext, Widget, VoidCallback, ValueChanged, ValueKey;
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ui/ui.dart';
@@ -29,6 +29,11 @@ class TaskListScreen extends ConsumerWidget {
     final data = value?.sessionKey == session.key ? value : null;
     final error =
         data?.failure ?? (async.hasError ? FailureKind.unexpected : null);
+    final isLoading = data == null
+        ? (async.isLoading || !async.hasError)
+        : (data.loading || (!data.loaded && data.failure == null));
+    void triggerRefresh() =>
+        unawaited(_ignoreFailure(ref.read(taskRepositoryProvider)?.refreshList()));
     return PageSurface(
       title: Strings.tasks,
       children: [
@@ -40,17 +45,17 @@ class TaskListScreen extends ConsumerWidget {
         actions,
         SecondaryAction(
           label: Strings.refresh,
-          onPressed: () =>
-              unawaited(ref.read(taskRepositoryProvider)?.refreshList()),
+          onPressed: isLoading ? null : triggerRefresh,
         ),
         AsyncContent(
           loadingLabel: Strings.loading,
           emptyLabel: Strings.empty,
           retryLabel: Strings.retry,
-          loading: data?.loading ?? async.isLoading,
-          errorMessage: error == null ? null : Strings.failure(error),
-          onRetry: () =>
-              unawaited(ref.read(taskRepositoryProvider)?.refreshList()),
+          loading: isLoading,
+          errorMessage: error == null
+              ? null
+              : Strings.loadFailure(error, isList: true),
+          onRetry: triggerRefresh,
           content: data == null || data.tasks.isEmpty
               ? null
               : Section(
@@ -91,28 +96,32 @@ class TaskDetailScreen extends ConsumerWidget {
     final async = ref.watch(taskProvider(taskId));
     final value = async.asData?.value;
     final data = value?.sessionKey == session.key ? value : null;
-    final error =
-        data?.failure ?? (async.hasError ? FailureKind.unexpected : null);
+    final readError =
+        data?.readFailure ?? (async.hasError ? FailureKind.unexpected : null);
+    final isLoading = data == null
+        ? (async.isLoading || !async.hasError)
+        : (data.loading || (data.task == null && readError == null));
+    void triggerRefresh() =>
+        unawaited(_ignoreFailure(ref.read(taskRepositoryProvider)?.refresh(taskId)));
     return PageSurface(
       title: Strings.taskDetail,
       children: [
         actions,
         SecondaryAction(
           label: Strings.refresh,
-          onPressed: () =>
-              unawaited(ref.read(taskRepositoryProvider)?.refresh(taskId)),
+          onPressed: isLoading ? null : triggerRefresh,
         ),
         AsyncContent(
-          loadingLabel: Strings.loading,
-          emptyLabel: Strings.empty,
+          loadingLabel: Strings.detailLoading,
+          emptyLabel: Strings.detailEmpty,
           retryLabel: Strings.retry,
-          loading: data?.loading ?? async.isLoading,
-          errorMessage: error == null ? null : Strings.failure(error),
-          onRetry: () =>
-              unawaited(ref.read(taskRepositoryProvider)?.refresh(taskId)),
+          loading: isLoading,
+          errorMessage: readError == null ? null : Strings.loadFailure(readError),
+          onRetry: triggerRefresh,
           content: data?.task == null
               ? null
               : _TaskForm(
+                  key: ValueKey(taskId),
                   resource: data!,
                   rejectNext: rejectNext,
                   loseNext: loseNext,
@@ -153,18 +162,30 @@ class _TaskForm extends HookWidget {
     final input = useTextEditingController();
     useListenable(input);
     final task = resource.task!;
+    final locked = resource.pending || resource.needsRetry;
+    useEffect(() {
+      final pendingNote = resource.pendingNote;
+      if (locked && pendingNote != null && input.text != pendingNote) {
+        input.text = pendingNote;
+      }
+      return null;
+    }, [locked, resource.pendingNote]);
+    final settled = task.completed && !resource.pending && !resource.needsRetry;
     return Section(
       children: [
         _status(resource),
         SectionHeading(title: task.title),
-        if (task.completed && !resource.pending && !resource.needsRetry)
+        if (settled)
           ContentCard(children: [BodyCopy(task.note)])
         else ...[
           NoteInput(
             controller: input,
             label: Strings.note,
             hint: Strings.noteHint,
-            readOnly: resource.pending || resource.needsRetry,
+            readOnly: locked,
+            errorText: resource.failure == null
+                ? null
+                : Strings.failure(resource.failure!),
           ),
           ActionButton(
             label: resource.needsRetry
@@ -196,6 +217,15 @@ class _TaskForm extends HookWidget {
         ],
       ],
     );
+  }
+}
+
+Future<void> _ignoreFailure(Future<void>? future) async {
+  if (future == null) return;
+  try {
+    await future;
+  } on AppFailure {
+    // Repository snapshots surface failure and session-expiry states.
   }
 }
 

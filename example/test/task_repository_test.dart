@@ -244,4 +244,69 @@ void main() {
     expect(completedA.note, 'A only');
     expect((await apiB.read('1')).note, 'B only');
   });
+
+  test(
+    'refresh resolves needsRetry when completed on server and keeps initial list race populated',
+    () async {
+      final server = MemoryTaskServer(latency: Duration.zero);
+      final repo = repository(server.forAccount(const SessionIdentity('A')));
+      await repo.refreshList();
+      server.simulateNextCompletion(
+        const SessionIdentity('A'),
+        CompletionBehavior.loseResponse,
+      );
+      await expectLater(
+        repo.complete('1', 'Stored note'),
+        throwsA(isA<AppFailure>()),
+      );
+      final retryState = await repo.watch('1').first;
+      expect(retryState.needsRetry, isTrue);
+      expect(retryState.pendingNote, 'Stored note');
+      expect(retryState.readFailure, isNull);
+      expect(retryState.failure, FailureKind.unavailable);
+
+      await repo.refresh('1');
+      final resolved = await repo.watch('1').first;
+      expect(resolved.task!.completed, isTrue);
+      expect(resolved.needsRetry, isFalse);
+      expect(resolved.pendingNote, isNull);
+      expect(resolved.failure, isNull);
+
+      final api = ControlledApi();
+      final raceRepo = repository(api);
+      final listFuture = raceRepo.refreshList();
+      await raceRepo.refresh('1');
+      final writeFuture = raceRepo.complete('1', 'First');
+      api.writeResponse.complete(
+        const Task(
+          id: '1',
+          title: 'Task',
+          revision: 8,
+          versionToken: 'v8',
+          completed: true,
+          note: 'First',
+        ),
+      );
+      await writeFuture;
+      api.listResponse.complete([
+        const Task(
+          id: '1',
+          title: 'Task',
+          revision: 7,
+          versionToken: 'opaque-token-from-server',
+        ),
+        const Task(
+          id: '2',
+          title: 'Second',
+          revision: 1,
+          versionToken: 'v1',
+        ),
+      ]);
+      await listFuture;
+      final list = await raceRepo.watchList().first;
+      expect(list.loaded, isTrue);
+      expect(list.tasks.map((item) => item.task!.id), ['1', '2']);
+      expect(list.tasks.first.task!.completed, isTrue);
+    },
+  );
 }
