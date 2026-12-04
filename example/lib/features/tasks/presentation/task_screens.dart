@@ -32,8 +32,9 @@ class TaskListScreen extends ConsumerWidget {
     final isLoading = data == null
         ? (async.isLoading || !async.hasError)
         : (data.loading || (!data.loaded && data.failure == null));
-    void triggerRefresh() =>
-        unawaited(_ignoreFailure(ref.read(taskRepositoryProvider)?.refreshList()));
+    void triggerRefresh() => unawaited(
+      _ignoreFailure(ref.read(taskRepositoryProvider)?.refreshList()),
+    );
     return PageSurface(
       title: Strings.tasks,
       children: [
@@ -101,8 +102,9 @@ class TaskDetailScreen extends ConsumerWidget {
     final isLoading = data == null
         ? (async.isLoading || !async.hasError)
         : (data.loading || (data.task == null && readError == null));
-    void triggerRefresh() =>
-        unawaited(_ignoreFailure(ref.read(taskRepositoryProvider)?.refresh(taskId)));
+    void triggerRefresh() => unawaited(
+      _ignoreFailure(ref.read(taskRepositoryProvider)?.refresh(taskId)),
+    );
     return PageSurface(
       title: Strings.taskDetail,
       children: [
@@ -116,7 +118,9 @@ class TaskDetailScreen extends ConsumerWidget {
           emptyLabel: Strings.detailEmpty,
           retryLabel: Strings.retry,
           loading: isLoading,
-          errorMessage: readError == null ? null : Strings.loadFailure(readError),
+          errorMessage: readError == null
+              ? null
+              : Strings.loadFailure(readError),
           onRetry: triggerRefresh,
           content: data?.task == null
               ? null
@@ -147,6 +151,7 @@ class TaskDetailScreen extends ConsumerWidget {
 
 class _TaskForm extends HookWidget {
   const _TaskForm({
+    super.key,
     required this.resource,
     required this.submit,
     this.rejectNext,
@@ -175,9 +180,11 @@ class _TaskForm extends HookWidget {
       children: [
         _status(resource),
         SectionHeading(title: task.title),
-        if (settled)
-          ContentCard(children: [BodyCopy(task.note)])
-        else ...[
+        if (settled) ...[
+          ContentCard(children: [BodyCopy(task.note)]),
+          if (resource.failure case final failure?)
+            BodyCopy(Strings.failure(failure)),
+        ] else ...[
           NoteInput(
             controller: input,
             label: Strings.note,
