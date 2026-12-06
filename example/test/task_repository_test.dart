@@ -367,6 +367,39 @@ void main() {
     expect(stalled.needsRetry, isTrue);
     expect(stalled.failure, FailureKind.unavailable);
   });
+
+  test(
+    'of two overlapping reads of a task only the newer one is shown',
+    () async {
+      final api = _QueuedReadApi();
+      final repo = repository(api);
+      final older = repo.refresh('1');
+      final newer = repo.refresh('1');
+      api.reads[1].complete(_task(revision: 2, title: 'Newer'));
+      await newer;
+      api.reads[0].complete(_task(revision: 1, title: 'Older'));
+      await older;
+      expect((await repo.watch('1').first).task!.title, 'Newer');
+    },
+  );
+
+  test(
+    'an older read that fails after a newer one succeeded reports nothing',
+    () async {
+      final api = _QueuedReadApi();
+      final repo = repository(api);
+      final older = repo.refresh('1');
+      final newer = repo.refresh('1');
+      api.reads[1].complete(_task(revision: 2, title: 'Newer'));
+      await newer;
+      api.reads[0].completeError(const AppFailure(FailureKind.unavailable));
+      await older;
+      final resource = await repo.watch('1').first;
+      expect(resource.task!.title, 'Newer');
+      expect(resource.readFailure, isNull);
+      expect(resource.loading, isFalse);
+    },
+  );
 }
 
 final class _CompletedElsewhereApi implements TaskApi {
@@ -394,4 +427,27 @@ final class _CompletedElsewhereApi implements TaskApi {
     }
     return inner.complete(id, note: note, etag: etag, operationId: operationId);
   }
+}
+
+Task _task({required int revision, required String title}) =>
+    Task(id: '1', title: title, revision: revision, versionToken: 'v$revision');
+
+final class _QueuedReadApi implements TaskApi {
+  final reads = <Completer<Task>>[];
+  @override
+  Future<List<Task>> list() async => [];
+  @override
+  Future<Task> read(String id) {
+    final read = Completer<Task>();
+    reads.add(read);
+    return read.future;
+  }
+
+  @override
+  Future<Task> complete(
+    String id, {
+    required String note,
+    required String etag,
+    required String operationId,
+  }) => throw UnimplementedError();
 }
