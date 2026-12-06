@@ -145,12 +145,10 @@ class ActionTile extends StatelessWidget {
     child: Semantics(
       button: true,
       child: InkWell(
-        focusColor: Theme.of(
-          context,
-        ).colorScheme.primary.withValues(alpha: .16),
-        hoverColor: Theme.of(
-          context,
-        ).colorScheme.primary.withValues(alpha: .07),
+        focusColor: Theme.of(context).colorScheme.primary
+            .withValues(alpha: .16),
+        hoverColor: Theme.of(context).colorScheme.primary
+            .withValues(alpha: .07),
         onTap: onPressed,
         child: Padding(
           padding: const EdgeInsets.all(20),

@@ -19,6 +19,8 @@ Build reusable packages named `core` and `ui`, plus a runnable example that cons
 
 - `tool/architecture.json` defines checked ownership; [the architecture contract](docs/architecture.md) owns the component map and lifecycle rules.
 - Run the touched package's tests (`dart test` in `packages/core`, `flutter test` in `packages/ui` or `example`); reserve the full `tool/check.sh` for releases and cross-package or `tool/` changes.
+- Before every commit, also run `dart format` on the files you touched and `flutter analyze` from the repository root, and commit `pubspec.lock` when a manifest changes. CI runs `tool/check.sh`, which stops at the first unformatted file or stale lockfile and then runs no tests.
+- Use the Flutter in `.flutter-version`. If no Flutter is on PATH, say the checks did not run; do not report them as passed.
 - Add meaningful tests for lifecycle races, stale responses, cleanup, and component interaction.
 - Keep documentation explicit about fake authentication, missing production adapters, and device validation.
 - Do not publish packages, create remote repositories, or deploy without user direction.

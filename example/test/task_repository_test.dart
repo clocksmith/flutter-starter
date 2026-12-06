@@ -295,12 +295,7 @@ void main() {
           revision: 7,
           versionToken: 'opaque-token-from-server',
         ),
-        const Task(
-          id: '2',
-          title: 'Second',
-          revision: 1,
-          versionToken: 'v1',
-        ),
+        const Task(id: '2', title: 'Second', revision: 1, versionToken: 'v1'),
       ]);
       await listFuture;
       final list = await raceRepo.watchList().first;

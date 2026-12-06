@@ -162,4 +162,77 @@ void main() {
       },
     );
   }
+
+  for (final brightness in Brightness.values) {
+    testWidgets(
+      'every component state meets contrast and tap-target guidelines in '
+      '$brightness',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        final controller = TextEditingController(text: 'Draft');
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: createUiTheme(
+              seedColor: const Color(0xff315b54),
+              brightness: brightness,
+            ),
+            home: PageSurface(
+              title: 'Example',
+              children: [
+                const SectionHeading(
+                  title: 'Heading',
+                  eyebrow: 'Eyebrow',
+                  description: 'Supporting text',
+                ),
+                ActionTile(
+                  title: 'An open resource',
+                  status: const StatusBadge(label: 'Open'),
+                  onPressed: () {},
+                ),
+                ActionTile(
+                  title: 'A finished resource',
+                  highlighted: true,
+                  status: const StatusBadge(label: 'Done', highlighted: true),
+                  onPressed: () {},
+                ),
+                NoteInput(
+                  controller: controller,
+                  label: 'Note',
+                  hint: 'Add a note',
+                  errorText: 'Check the note',
+                ),
+                AsyncContent(
+                  loadingLabel: 'Loading',
+                  emptyLabel: 'Empty',
+                  retryLabel: 'Retry',
+                  loading: true,
+                  errorMessage: 'Could not load',
+                  onRetry: () {},
+                  content: const BodyCopy('Body'),
+                ),
+                ActionButton(
+                  label: 'Save',
+                  pendingLabel: 'Saving',
+                  onPressed: () {},
+                ),
+                ActionGroup(
+                  children: [
+                    SecondaryAction(label: 'Another', onPressed: () {}),
+                    const SecondaryAction(label: 'Disabled'),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+        // The loading indicator animates for as long as it is shown.
+        await tester.pump(const Duration(seconds: 1));
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        semantics.dispose();
+      },
+    );
+  }
 }

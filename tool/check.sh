@@ -4,7 +4,9 @@ cd "$(dirname "$0")/.."
 flutter_bin="${FLUTTER_BIN:-flutter}"
 flutter_path="$(command -v "$flutter_bin")"
 dart_bin="$(dirname "$flutter_path")/dart"
-"$flutter_bin" pub get
+# A lockfile that no longer matches the manifests fails here instead of being
+# rewritten silently.
+"$flutter_bin" pub get --enforce-lockfile
 "$dart_bin" format --output=none --set-exit-if-changed packages example/lib example/test example/integration_test tool
 "$flutter_bin" analyze --no-pub
 "$dart_bin" run tool/check_boundaries.dart

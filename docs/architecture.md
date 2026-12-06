@@ -64,6 +64,29 @@ CI additionally compiles the example for web. Account replacement, late results,
 draft disposal, keyboard actions, semantics, narrow layouts, and enlarged text
 are regression targets. Native-device runs remain a separate acceptance step.
 
+## Lifecycle rules with regression tests
+
+Each of these was a defect in this starter and now has a test. Keep them when
+copying the example shell.
+
+- **System back reaches the session's navigator.** The private `Navigator` is
+  nested under `MaterialApp.home`, so the root navigator, which holds one
+  route, receives Android back and predictive back. `_PrivateShell` in
+  `example/lib/app/app.dart` wraps the nested navigator in
+  `NavigatorPopHandler`; without it, back leaves the app from any pushed route.
+- **Build each `ThemeData` once.** `createUiTheme` returns a theme that never
+  equals a rebuilt copy, and `MaterialApp` animates to any unequal theme. Hold
+  the result in a `final` (see `example/lib/design_system/branding.dart`), never
+  call it inside `build`.
+- **Session listeners may start transitions.** A `watch()` listener, including
+  a Riverpod `ref.listen` on session state, can call `activate` or `signOut`
+  while a state is being delivered; states still arrive in order.
+- **A failed `prepare` releases what it registered.** Cleanups registered on
+  the handle run before `activate` reports the failure. Register each resource
+  as soon as it is opened so a later step that throws cannot strand it.
+- **`SessionCoordinator.dispose` can be retried** after a cleanup failure; the
+  retry runs only the cleanups that failed.
+
 The design rationale behind these rules and broader app architecture notes live
 in the [design guide](guide.md). This file is the enforced contract; the guide
 does not add rules.

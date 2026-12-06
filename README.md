@@ -82,7 +82,7 @@ Use cases are optional. Extract shared logic only after a second consumer needs 
 
 Use `SessionHandle.requireActive()` after each asynchronous boundary before publishing or changing local data. Guard credential refresh, storage writes, late 401 handling, navigation, and snackbars too. Register credentials and subscriptions with the appropriate session owner. A session handle is a client lifecycle capability, not proof of server authorization, and revocation does not cancel a command already sent to a server.
 
-The example composition's `SessionGate` keys the private subtree by the full session key. Put private Navigators and ScaffoldMessengers inside it. Providers must watch the session or its repository and refuse retained values from a different session. App shutdown must await coordinator cleanup when its lifecycle allows it; widget disposal can only initiate asynchronous cleanup.
+The example composition's `SessionGate` keys the private subtree by the full session key. Put private Navigators and ScaffoldMessengers inside it, and wrap each nested Navigator in `NavigatorPopHandler` so system back pops its routes instead of leaving the app. Providers must watch the session or its repository and refuse retained values from a different session. App shutdown must await coordinator cleanup when its lifecycle allows it; widget disposal can only initiate asynchronous cleanup.
 
 ## Data and diagnostics
 
