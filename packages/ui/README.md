@@ -19,12 +19,16 @@ Apps provide loading, retry, failure, and button labels from their localization 
 import 'package:flutter/material.dart';
 import 'package:ui/ui.dart';
 
+// Build the theme once. A theme rebuilt inside build() never equals the
+// previous one, so MaterialApp would animate and rebuild the app each time.
+final _theme = createUiTheme(seedColor: const Color(0xFF315B54));
+
 class ExampleApp extends StatelessWidget {
   const ExampleApp({super.key});
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    theme: createUiTheme(seedColor: const Color(0xFF315B54)),
+    theme: _theme,
     home: const _ExampleHome(),
   );
 }

@@ -8,6 +8,9 @@ import 'package:flutter/material.dart'
         MaterialApp,
         Locale,
         Navigator,
+        NavigatorState,
+        NavigatorPopHandler,
+        GlobalKey,
         MaterialPageRoute,
         ScaffoldMessenger;
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -39,8 +42,35 @@ class StarterApp extends ConsumerWidget {
         children: [BodyCopy(Strings.switching)],
       ),
       failure: (_, _) => const _SignIn(failed: true),
-      ready: (_, session) => ScaffoldMessenger(
+      ready: (_, session) => _PrivateShell(session: session),
+    ),
+  );
+}
+
+/// One session's private route stack and snackbars. SessionGate keys this
+/// subtree by session, so a switch discards the routes with their drafts.
+class _PrivateShell extends ConsumerStatefulWidget {
+  const _PrivateShell({required this.session});
+  final SessionHandle session;
+
+  @override
+  ConsumerState<_PrivateShell> createState() => _PrivateShellState();
+}
+
+class _PrivateShellState extends ConsumerState<_PrivateShell> {
+  final _navigator = GlobalKey<NavigatorState>();
+
+  @override
+  Widget build(BuildContext context) {
+    final session = widget.session;
+    // The root navigator receives system back (Android back, predictive back)
+    // and has only the home route, so a nested navigator must be handed the
+    // pop or back would leave the app from any pushed route.
+    return NavigatorPopHandler<void>(
+      onPopWithResult: (_) => unawaited(_navigator.currentState?.maybePop()),
+      child: ScaffoldMessenger(
         child: Navigator(
+          key: _navigator,
           onGenerateRoute: (settings) => MaterialPageRoute<void>(
             settings: settings,
             builder: (context) => TaskListScreen(
@@ -53,18 +83,10 @@ class StarterApp extends ConsumerWidget {
                       session: session,
                       taskId: id,
                       actions: _AccountActions(session: session),
-                      rejectNext: () => _simulate(
-                        context,
-                        ref,
-                        session,
-                        CompletionBehavior.reject,
-                      ),
-                      loseNext: () => _simulate(
-                        context,
-                        ref,
-                        session,
-                        CompletionBehavior.loseResponse,
-                      ),
+                      rejectNext: () =>
+                          _simulate(context, CompletionBehavior.reject),
+                      loseNext: () =>
+                          _simulate(context, CompletionBehavior.loseResponse),
                     ),
                   ),
                 ),
@@ -73,16 +95,12 @@ class StarterApp extends ConsumerWidget {
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
-  void _simulate(
-    BuildContext context,
-    WidgetRef ref,
-    SessionHandle session,
-    CompletionBehavior behavior,
-  ) {
-    if (!session.isActive) return;
+  void _simulate(BuildContext context, CompletionBehavior behavior) {
+    final session = widget.session;
+    if (!mounted || !session.isActive) return;
     ref
         .read(memoryServerProvider)
         .simulateNextCompletion(session.key.identity, behavior);

@@ -31,6 +31,9 @@ final class UiSpacing extends ThemeExtension<UiSpacing> {
 }
 
 /// Apps own font assets and branding; all components share these state styles.
+///
+/// Call this once per brightness and keep the result. Two calls with the same
+/// arguments are not equal, and MaterialApp animates to any unequal theme.
 ThemeData createUiTheme({
   required Color seedColor,
   Brightness brightness = Brightness.light,

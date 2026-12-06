@@ -1,5 +1,6 @@
 import 'package:core/core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:starter_example/app/app.dart';
@@ -151,4 +152,57 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets('system back returns from detail to the list', (tester) async {
+    final coordinator = SessionCoordinator();
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      final closing = coordinator.dispose();
+      await tester.pump();
+      await closing;
+    });
+    final platformPops = <MethodCall>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'SystemNavigator.pop') platformPops.add(call);
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sessionCoordinatorProvider.overrideWithValue(coordinator),
+          taskRepositoryProvider.overrideWith(createTaskRepository),
+          memoryServerProvider.overrideWithValue(
+            MemoryTaskServer(latency: Duration.zero),
+          ),
+        ],
+        child: const StarterApp(),
+      ),
+    );
+    await tapText(tester, Strings.accountA);
+    await tester.pumpAndSettle();
+    await tapText(tester, 'A: Plan the first release');
+    await tester.pumpAndSettle();
+    expect(find.text(Strings.taskDetail), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text(Strings.taskDetail), findsNothing);
+    expect(find.text(Strings.taskHeading), findsOneWidget);
+    expect(platformPops, isEmpty);
+
+    // With nothing left to pop, the platform decides (Android leaves the app).
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(platformPops, hasLength(1));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }
