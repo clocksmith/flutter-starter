@@ -152,4 +152,59 @@ void main() {
       expect(order, ['second', 'first', 'second', 'first']);
     },
   );
+
+  test('a failed preparation releases what it registered', () async {
+    final coordinator = SessionCoordinator();
+    addTearDown(coordinator.dispose);
+    var released = 0;
+    await expectLater(
+      coordinator.activate(
+        const SessionIdentity('A'),
+        prepare: (session) async {
+          session.registerCleanup(() => released++);
+          throw const AppFailure(FailureKind.unavailable);
+        },
+      ),
+      throwsA(
+        isA<AppFailure>().having(
+          (failure) => failure.kind,
+          'kind',
+          FailureKind.unavailable,
+        ),
+      ),
+    );
+    expect(coordinator.state.status, SessionStatus.failed);
+    expect(released, 1);
+    await coordinator.activate(const SessionIdentity('A'));
+    expect(coordinator.state.status, SessionStatus.ready);
+    expect(released, 1);
+  });
+
+  test(
+    'a listener may start a transition while a state is delivered',
+    () async {
+      final coordinator = SessionCoordinator();
+      addTearDown(coordinator.dispose);
+      final seen = <SessionStatus>[];
+      Future<void>? leaving;
+      final sub = coordinator.watch().listen((state) {
+        seen.add(state.status);
+        if (state.status == SessionStatus.ready) {
+          leaving ??= coordinator.signOut();
+        }
+      });
+      addTearDown(sub.cancel);
+      await coordinator.activate(const SessionIdentity('A'));
+      expect(leaving, isNotNull);
+      await leaving;
+      expect(coordinator.state.status, SessionStatus.signedOut);
+      expect(seen, [
+        SessionStatus.signedOut,
+        SessionStatus.transitioning,
+        SessionStatus.ready,
+        SessionStatus.transitioning,
+        SessionStatus.signedOut,
+      ]);
+    },
+  );
 }

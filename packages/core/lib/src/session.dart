@@ -126,6 +126,8 @@ final class SessionCoordinator {
   Future<void>? _disposing;
   int _generation = 0;
   bool _disposed = false;
+  final List<SessionState> _undelivered = [];
+  bool _delivering = false;
 
   SessionState get state => _state;
 
@@ -173,7 +175,18 @@ final class SessionCoordinator {
           SessionKey._(identity, generation, _owner),
         );
         _current = handle;
-        await prepare?.call(handle);
+        try {
+          await prepare?.call(handle);
+        } catch (_) {
+          // Release what the failed preparation registered. A cleanup that
+          // fails here stays registered for the next transition or dispose.
+          handle._revoke();
+          try {
+            await handle._close();
+            _current = null;
+          } catch (_) {}
+          rethrow;
+        }
         if (_disposed || generation != _generation) return;
         handle.requireActive();
         _publish(SessionState._(SessionStatus.ready, session: handle));
@@ -205,18 +218,33 @@ final class SessionCoordinator {
     return operation;
   }
 
+  /// Delivers states in order. A listener may start another transition while
+  /// it is being called; that state is delivered once the current one has
+  /// reached every listener.
   void _publish(SessionState state) {
     _state = state;
-    _events.add(state);
+    _undelivered.add(state);
+    if (_delivering) return;
+    _delivering = true;
+    try {
+      while (_undelivered.isNotEmpty) {
+        final next = _undelivered.removeAt(0);
+        if (!_events.isClosed) _events.add(next);
+      }
+    } finally {
+      _delivering = false;
+    }
   }
 
   /// Revokes immediately; callers await cleanup before tearing down storage.
   Future<void> dispose() {
     if (_disposing != null) return _disposing!;
-    _disposed = true;
-    ++_generation;
-    _current?._revoke();
-    _publish(const SessionState._(SessionStatus.closed));
+    if (!_disposed) {
+      _disposed = true;
+      ++_generation;
+      _current?._revoke();
+      _publish(const SessionState._(SessionStatus.closed));
+    }
     late final Future<void> disposing;
     disposing = _finishDisposal().then<void>(
       (_) {},
