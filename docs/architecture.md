@@ -16,7 +16,7 @@ starter's tests.
 | Presentation | `example/lib/features/*/presentation/` | Contract-typed state projections, local drafts, and callbacks into ui components |
 | Composition | `example/lib/app/`, `example/lib/main.dart` | Provider overrides, concrete adapter assembly, routes, session gates |
 | Design system | `packages/ui/`, `example/lib/design_system/` | Visual components, layout, tokens, interaction and accessibility; app branding |
-| Shared domain utilities | `packages/core/` | Pure Dart sessions, failures, diagnostics |
+| Shared domain utilities | `packages/core/` | Pure Dart sessions, failures, diagnostics, request deadlines, whole-snapshot read gate |
 | Localization | `example/lib/l10n/` | Labels and safe failure-to-text mapping |
 
 The root `AGENTS.md` links this component map; leaf directories do not repeat

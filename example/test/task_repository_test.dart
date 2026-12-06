@@ -334,6 +334,39 @@ void main() {
       expect(conflicted.failure, FailureKind.conflict);
     },
   );
+
+  test('a server that never answers is reported unavailable and a completion stays retryable', () async {
+    final api = ControlledApi();
+    final repo = SessionTaskRepository(
+      session: coordinator.state.session!,
+      api: api,
+      newOperationId: () => 'operation-${operation++}',
+      requestTimeout: const Duration(milliseconds: 20),
+    );
+    // Watching starts the first read, which the server never answers.
+    final list = await repo
+        .watchList()
+        .firstWhere((list) => list.failure != null)
+        .timeout(const Duration(seconds: 5));
+    expect(list.loading, isFalse);
+    expect(list.failure, FailureKind.unavailable);
+
+    await repo.refresh('1');
+    await expectLater(
+      repo.complete('1', 'My note'),
+      throwsA(
+        isA<AppFailure>().having(
+          (e) => e.kind,
+          'kind',
+          FailureKind.unavailable,
+        ),
+      ),
+    );
+    final stalled = await repo.watch('1').first;
+    expect(stalled.pending, isFalse);
+    expect(stalled.needsRetry, isTrue);
+    expect(stalled.failure, FailureKind.unavailable);
+  });
 }
 
 final class _CompletedElsewhereApi implements TaskApi {

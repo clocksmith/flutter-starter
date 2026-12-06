@@ -19,6 +19,7 @@ final class SessionTaskRepository implements TaskRepository {
     required this.api,
     required this.newOperationId,
     this.diagnostics = const Diagnostics(),
+    this.requestTimeout = const Duration(seconds: 10),
   }) {
     session.registerCleanup(close);
   }
@@ -27,6 +28,10 @@ final class SessionTaskRepository implements TaskRepository {
   final TaskApi api;
   final String Function() newOperationId;
   final Diagnostics diagnostics;
+
+  /// The longest one request may take. Without it a server that accepts the
+  /// request and never answers leaves the screen loading forever.
+  final Duration requestTimeout;
   final _events = StreamController<void>.broadcast();
   final Map<String, Task> _confirmed = {};
   final Map<String, _Completion> _operations = {};
@@ -150,7 +155,7 @@ final class SessionTaskRepository implements TaskRepository {
     _listFailure = null;
     _emit();
     try {
-      final tasks = await api.list();
+      final tasks = await withDeadline(api.list(), requestTimeout);
       if (!_active || generation != _listGeneration) return;
       for (final task in tasks) {
         _merge(task);
@@ -197,7 +202,7 @@ final class SessionTaskRepository implements TaskRepository {
     _readFailures.remove(id);
     _emit();
     try {
-      final task = await api.read(id);
+      final task = await withDeadline(api.read(id), requestTimeout);
       if (!_active || generation != _readGenerations[id]) return;
       _merge(task);
       diagnostics.record(
@@ -271,11 +276,16 @@ final class SessionTaskRepository implements TaskRepository {
   ) async {
     final stopwatch = Stopwatch()..start();
     try {
-      final task = await api.complete(
-        id,
-        note: operation.note,
-        etag: operation.etag,
-        operationId: operation.id,
+      // A timed-out completion keeps its operation id, so a retry cannot
+      // apply it twice if the server did receive it.
+      final task = await withDeadline(
+        api.complete(
+          id,
+          note: operation.note,
+          etag: operation.etag,
+          operationId: operation.id,
+        ),
+        requestTimeout,
       );
       _checkActive();
       _merge(task);
