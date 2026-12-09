@@ -1,8 +1,5 @@
 # Flutter starter
 
-When working inside Deco, follow [the workspace operating rules](../AGENTS.md).
-This file adds repository-specific guidance; standalone checkouts use it directly.
-
 Build reusable packages named `core` and `ui`, plus a runnable example that consumes only their public APIs. Use `x_core` and `x_ui` only if a namespace becomes necessary.
 
 ## Architecture
