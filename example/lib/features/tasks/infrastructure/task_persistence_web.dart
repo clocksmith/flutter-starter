@@ -20,7 +20,8 @@ final class _BrowserTaskPersistence implements TaskPersistence {
       'flutter-starter.demo.v1.${taskStorageKey(identity)}';
 
   @override
-  String? read(SessionIdentity identity) => _localStorage.getItem(_key(identity));
+  String? read(SessionIdentity identity) =>
+      _localStorage.getItem(_key(identity));
 
   @override
   void write(SessionIdentity identity, String ledger) =>

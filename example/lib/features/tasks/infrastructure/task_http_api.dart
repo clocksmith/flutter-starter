@@ -20,17 +20,21 @@ final class TaskHttpResponse {
   final String body;
 }
 
-typedef TaskHttpSend = Future<TaskHttpResponse> Function(TaskHttpRequest request);
+typedef TaskHttpSend = Future<TaskHttpResponse> Function(
+  TaskHttpRequest request,
+);
 
 /// Use a verified, account-bound client to send these requests. The server
 /// resolves the principal from its credentials, never from a client account ID.
 final class HttpTaskApi implements TaskApi {
   HttpTaskApi({required this.baseUri, required this.send}) {
     final loopback = const [
-      'localhost', '127.0.0.1', '::1',
+      'localhost',
+      '127.0.0.1',
+      '::1',
     ].contains(baseUri.host);
     if (!(baseUri.scheme == 'https' ||
-        (baseUri.scheme == 'http' && loopback)) ||
+            (baseUri.scheme == 'http' && loopback)) ||
         !baseUri.hasAuthority ||
         baseUri.host.isEmpty ||
         baseUri.userInfo.isNotEmpty ||
@@ -51,12 +55,12 @@ final class HttpTaskApi implements TaskApi {
     String? body,
   }) async {
     try {
-      final response = await send(TaskHttpRequest(
-        method,
-        baseUri.resolve(path),
-        {'Accept': 'application/json', ...headers},
-        body: body,
-      ));
+      final response = await send(
+        TaskHttpRequest(method, baseUri.resolve(path), {
+          'Accept': 'application/json',
+          ...headers,
+        }, body: body),
+      );
       if (response.status < 200 || response.status >= 300) {
         throw AppFailure(switch (response.status) {
           401 => FailureKind.unauthenticated,

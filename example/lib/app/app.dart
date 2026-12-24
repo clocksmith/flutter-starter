@@ -89,7 +89,8 @@ class _PrivateShellState extends ConsumerState<_PrivateShell> {
                           : null,
                       loseNext: recovery
                           ? () => _simulate(
-                              context, CompletionBehavior.loseResponse,
+                              context,
+                              CompletionBehavior.loseResponse,
                             )
                           : null,
                     ),
@@ -131,7 +132,9 @@ class _AccountActions extends ConsumerWidget {
             ),
           ),
         SecondaryAction(
-          label: auth.singleWorkspace ? Strings.closeWorkspace : Strings.signOut,
+          label: auth.singleWorkspace
+              ? Strings.closeWorkspace
+              : Strings.signOut,
           onPressed: () =>
               unawaited(ref.read(sessionStateProvider.notifier).signOut()),
         ),

@@ -27,18 +27,20 @@ final memoryServerProvider = Provider<MemoryTaskServer>(
   ),
 );
 
-final taskApiFactoryProvider = Provider<TaskApi Function(SessionIdentity)>(
-  (ref) {
-    final plugins = ref.watch(templatePluginsProvider);
-    if (plugins.transport case final transport?) {
-      if (plugins.auth is DemoAuth) {
-        throw StateError('Replace demo authentication before connecting transport');
-      }
-      return transport;
+final taskApiFactoryProvider = Provider<TaskApi Function(SessionIdentity)>((
+  ref,
+) {
+  final plugins = ref.watch(templatePluginsProvider);
+  if (plugins.transport case final transport?) {
+    if (plugins.auth is DemoAuth) {
+      throw StateError(
+        'Replace demo authentication before connecting transport',
+      );
     }
-    return ref.watch(memoryServerProvider).forAccount;
-  },
-);
+    return transport;
+  }
+  return ref.watch(memoryServerProvider).forAccount;
+});
 
 final operationIdProvider = Provider<String Function()>((ref) {
   final random = Random.secure();
@@ -61,7 +63,10 @@ class SessionController extends Notifier<SessionState> {
   }
 
   Future<void> activate(String account) async {
-    final identity = ref.read(templatePluginsProvider).auth.identityFor(account);
+    final identity = ref
+        .read(templatePluginsProvider)
+        .auth
+        .identityFor(account);
     await activateIdentity(identity);
   }
 
