@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:starter_example/app/app.dart';
 import 'package:starter_example/app/providers.dart';
+import 'package:starter_example/app/plugins.dart';
 import 'package:starter_example/l10n/strings.dart';
 import 'package:starter_example/features/tasks/infrastructure/memory_task_server.dart';
 
@@ -15,6 +16,48 @@ Future<void> tapText(WidgetTester tester, String text) async {
 }
 
 void main() {
+  testWidgets('local workspace disables auth and recovery controls', (
+    tester,
+  ) async {
+    final coordinator = SessionCoordinator();
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      final closing = coordinator.dispose();
+      await tester.pump();
+      await closing;
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sessionCoordinatorProvider.overrideWithValue(coordinator),
+          taskRepositoryProvider.overrideWith(createTaskRepository),
+          templatePluginsProvider.overrideWithValue(
+            const TemplatePlugins(
+              auth: DemoAuth(singleWorkspace: true),
+              recovery: false,
+            ),
+          ),
+          memoryServerProvider.overrideWithValue(
+            MemoryTaskServer(latency: Duration.zero),
+          ),
+        ],
+        child: const StarterApp(),
+      ),
+    );
+    expect(find.text(Strings.accountB), findsNothing);
+    await tapText(tester, Strings.openWorkspace);
+    await tester.pumpAndSettle();
+    await tapText(tester, 'A: Plan the first release');
+    await tester.pumpAndSettle();
+    expect(find.text(Strings.accountB), findsNothing);
+    expect(find.text(Strings.rejectNext), findsNothing);
+    expect(find.text(Strings.loseNext), findsNothing);
+    expect(find.text(Strings.complete), findsOneWidget);
+    await tapText(tester, Strings.closeWorkspace);
+    await tester.pumpAndSettle();
+    expect(find.text(Strings.openWorkspace), findsOneWidget);
+  });
+
   testWidgets('list, detail, failure, retry, Back, and account replacement', (
     tester,
   ) async {

@@ -2,8 +2,15 @@ import 'dart:async';
 
 import 'package:core/core.dart';
 import 'package:flutter/widgets.dart'
-    show BuildContext, Widget, VoidCallback, ValueChanged, ValueKey;
-import 'package:flutter_hooks/flutter_hooks.dart';
+    show
+        BuildContext,
+        Widget,
+        VoidCallback,
+        ValueChanged,
+        ValueKey,
+        StatefulWidget,
+        State,
+        TextEditingController;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ui/ui.dart';
 
@@ -149,7 +156,7 @@ class TaskDetailScreen extends ConsumerWidget {
   }
 }
 
-class _TaskForm extends HookWidget {
+class _TaskForm extends StatefulWidget {
   const _TaskForm({
     super.key,
     required this.resource,
@@ -163,18 +170,55 @@ class _TaskForm extends HookWidget {
   final VoidCallback? loseNext;
 
   @override
+  State<_TaskForm> createState() => _TaskFormState();
+}
+
+class _TaskFormState extends State<_TaskForm> {
+  final input = TextEditingController();
+  TaskResource get resource => widget.resource;
+  VoidCallback? get rejectNext => widget.rejectNext;
+  VoidCallback? get loseNext => widget.loseNext;
+
+  @override
+  void initState() {
+    super.initState();
+    _restorePendingNote();
+    input.addListener(_draftChanged);
+  }
+
+  void _draftChanged() => setState(() {});
+
+  @override
+  void didUpdateWidget(covariant _TaskForm oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.resource.pending != resource.pending ||
+        oldWidget.resource.needsRetry != resource.needsRetry ||
+        oldWidget.resource.pendingNote != resource.pendingNote) {
+      input.removeListener(_draftChanged);
+      _restorePendingNote();
+      input.addListener(_draftChanged);
+    }
+  }
+
+  void _restorePendingNote() {
+    final pendingNote = resource.pendingNote;
+    if ((resource.pending || resource.needsRetry) &&
+        pendingNote != null &&
+        input.text != pendingNote) {
+      input.text = pendingNote;
+    }
+  }
+
+  @override
+  void dispose() {
+    input.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final input = useTextEditingController();
-    useListenable(input);
     final task = resource.task!;
     final locked = resource.pending || resource.needsRetry;
-    useEffect(() {
-      final pendingNote = resource.pendingNote;
-      if (locked && pendingNote != null && input.text != pendingNote) {
-        input.text = pendingNote;
-      }
-      return null;
-    }, [locked, resource.pendingNote]);
     final settled = task.completed && !resource.pending && !resource.needsRetry;
     return Section(
       children: [
@@ -202,7 +246,7 @@ class _TaskForm extends HookWidget {
             pending: resource.pending,
             onPressed: input.text.trim().isEmpty && !resource.needsRetry
                 ? null
-                : () => unawaited(submit(input.text)),
+                : () => unawaited(widget.submit(input.text)),
           ),
           if (rejectNext != null || loseNext != null) ...[
             const BodyCopy(Strings.simulations),

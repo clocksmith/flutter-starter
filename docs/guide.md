@@ -6,7 +6,7 @@ checks that keep them true, are in the [architecture contract](architecture.md).
 
 ## The short version
 
-Build the app as **feature-oriented presentation over a small domain and data core**. Flutter widgets render state and forward intent. Riverpod exposes repository-owned resources and dependency wiring. Flutter Hooks owns disposable, widget-local input and controllers. Use cases hold business operations that span repositories. Repositories alone reconcile confirmed data, refreshes, and pending writes. API, database, and platform adapters implement contracts at the outside edge. A shared design system gives screens semantic tokens and tested interaction behavior.
+Build the app as **feature-oriented presentation over a small domain and data core**. Flutter widgets render state and forward intent. Riverpod exposes repository-owned resources and dependency wiring. Native widget state owns disposable, widget-local input and controllers. Use cases hold business operations that span repositories. Repositories alone reconcile confirmed data, refreshes, and pending writes. API, database, and platform adapters implement contracts at the outside edge. A shared design system gives screens semantic tokens and tested interaction behavior.
 
 The server is an interchangeable implementation detail from the mobile app's point of view. It may be a conventional API, a backend for frontend, a hosted service, or an emulator. The client should speak in domain operations and a documented wire contract, never in a vendor SDK's types.
 
@@ -122,7 +122,7 @@ Localize user-facing strings through a generated message catalog, not literals s
 
 ## 3. Give each kind of state one home
 
-**Flutter Hooks** manages state tied to one widget's lifetime: `TextEditingController`, `FocusNode`, animation and scroll controllers, a temporary selected tab, or an input debounce. Use `HookWidget` or `HookConsumerWidget` only where hooks simplify lifecycle. Call hooks unconditionally at the top of `build`. Do not put the canonical user, cart, task list, auth session, or network mutation in `useState`; that state would disappear when the widget is disposed and could diverge from other screens. [flutter_hooks package documentation](https://pub.dev/packages/flutter_hooks)
+**Native widget state** manages state tied to one widget's lifetime: `TextEditingController`, `FocusNode`, animation and scroll controllers, a temporary selected tab, or an input debounce. Own them in a small `StatefulWidget`, initialize and dispose them explicitly, and keep local rebuilds inside that widget. Do not put the canonical user, cart, task list, auth session, or network mutation into widget-local state. Flutter Hooks can be added when a consumer demonstrates a benefit, but the reference template does not depend on it.
 
 **Riverpod** manages shared state, asynchronous reads, derived state, and dependency wiring:
 
@@ -140,7 +140,7 @@ Wrap the app once in a root `ProviderScope`; account isolation uses explicit ses
 
 ### Enforce a small state-management vocabulary
 
-Use `StatelessWidget` for pure reusable leaves, `ConsumerWidget` when a widget reads providers, and `HookConsumerWidget` when that same widget also owns a local controller or effect. Hooks are local lifecycle tools, not another shared-state layer. Permit `StatefulWidget` for a specific imperative or platform lifecycle that Hooks do not express clearly; document that exception and keep its `setState` within the smallest affected widget. A blanket ban on stateful widgets would also obscure how Hooks and Flutter work. [Flutter performance guidance](https://docs.flutter.dev/perf/best-practices)
+Use `StatelessWidget` for pure reusable leaves, `ConsumerWidget` when a widget reads providers, and a small `StatefulWidget` for local controllers and effects. Use `ConsumerStatefulWidget` only if that widget also needs provider access. Keep `setState` within the smallest affected widget. [Flutter performance guidance](https://docs.flutter.dev/perf/best-practices)
 
 Use the table as the ordinary vocabulary. Choose `Notifier` for synchronously initialized workflow state and `AsyncNotifier` when asynchronous initialization and transitions make the workflow clearer. Both may own steps, drafts, progress, validation errors, and command results. They invoke repository operations and derive resource data from repository providers; they never own an independently writable resource cache. A simple callback can invoke a repository directly when no controller state is needed. [Riverpod provider types](https://riverpod.dev/docs/concepts2/providers)
 
@@ -150,7 +150,7 @@ State belongs at the narrowest lifetime that can meet its requirements. Keep eph
 
 Place `ref.watch` in the smallest widget that renders the watched value. A screen can assemble stable layout while separate consumers render a task body, progress badge, and pending action. Pass immutable values into plain child widgets. Use a derived provider for meaningful shared calculations, and use `select` for a small field only after profiling shows avoidable rebuild work; selected data must have stable equality. A provider update should rebuild its actual consumers, not the whole route or app shell. Flutter's `const` widgets and small build methods help contain the work; rebuild counts alone are not a performance result. [Riverpod select guidance](https://riverpod.dev/docs/how_to/select) and [Flutter performance guidance](https://docs.flutter.dev/perf/best-practices)
 
-Make stream lifetimes testable. The repository exposes one resource stream per session and resource identity; the route-scoped `StreamProvider` subscribes while watched and drops its subscription when auto disposed. The repository may retain its last-confirmed snapshot for the active account, but an upstream socket, database listener, polling timer, or custom stream controller must stop when it has no consumers unless a documented background requirement keeps it alive. Register cleanup for manually created listeners and timers with the owning provider's disposal hook or the widget Hook's effect cleanup. Account transitions close old repository instances and reject their late emissions using the session lifecycle below. A sent server command may still finish; disposal must not turn an uncertain outcome into a new operation. Test subscriber counts, closure, resubscription, and late results. [Riverpod automatic disposal](https://riverpod.dev/docs/concepts2/auto_dispose) and [refs/lifecycle](https://riverpod.dev/docs/concepts2/refs)
+Make stream lifetimes testable. The repository exposes one resource stream per session and resource identity; the route-scoped `StreamProvider` subscribes while watched and drops its subscription when auto disposed. The repository may retain its last-confirmed snapshot for the active account, but an upstream socket, database listener, polling timer, or custom stream controller must stop when it has no consumers unless a documented background requirement keeps it alive. Register cleanup for manually created listeners and timers with the owning provider's disposal hook or the widget's dispose method. Account transitions close old repository instances and reject their late emissions using the session lifecycle below. A sent server command may still finish; disposal must not turn an uncertain outcome into a new operation. Test subscriber counts, closure, resubscription, and late results. [Riverpod automatic disposal](https://riverpod.dev/docs/concepts2/auto_dispose) and [refs/lifecycle](https://riverpod.dev/docs/concepts2/refs)
 
 ### Isolate accounts through one explicit session lifecycle
 
@@ -172,7 +172,7 @@ Test A -> B with reads, writes, and credential refresh pending; A -> signed out 
 
 ### One canonical resource path
 
-For a mutable task, the repository owns the last confirmed `Task`, an optional pending operation, and the visible optimistic overlay. It emits one immutable `TaskResource` snapshot. A Riverpod resource provider subscribes to that stream and does not keep an independently writable task copy. A controller owns only command invocation and transient action feedback. Hooks can hold an unsent form draft; that draft is user input, not a second copy of the task. A successful write reconciles inside the repository and emits one new resource snapshot. The controller neither patches a second cache nor invalidates a competing read provider.
+For a mutable task, the repository owns the last confirmed `Task`, an optional pending operation, and the visible optimistic overlay. It emits one immutable `TaskResource` snapshot. A Riverpod resource provider subscribes to that stream and does not keep an independently writable task copy. A controller owns only command invocation and transient action feedback. Widget-local state can hold an unsent form draft; that draft is user input, not a second copy of the task. A successful write reconciles inside the repository and emits one new resource snapshot. The controller neither patches a second cache nor invalidates a competing read provider.
 
 ```mermaid
 flowchart LR
@@ -182,7 +182,7 @@ flowchart LR
   Provider --> View[Feature widgets]
   View --> Controller[Command controller]
   Controller --> Repo
-  View --> Draft[Hook-owned unsent draft]
+  View --> Draft[Widget-owned unsent draft]
 ```
 
 This path is the contract to test. A refresh can change the repository snapshot without replacing confirmed content with a full-screen spinner. An optimistic completion is marked pending until the server confirms it. A failed write removes the overlay while the draft remains available for retry.
@@ -208,7 +208,7 @@ flowchart LR
 
 Model partial readiness deliberately. One slow badge count should not necessarily replace an otherwise useful screen with a spinner. Split independent sections into their own async values where the experience allows it, while keeping a single authoritative repository for each underlying resource. Format locale-sensitive dates and numbers at the presentation boundary with the current locale; keep locale-independent rules in the domain. Inject a clock for date-dependent rules so tests can choose the time without changing device settings.
 
-For multi-step flows, model the steps and transitions as data or a small state machine. The controller validates the current step and chooses the next step; a `PageView` or router renders it. This is clearer than scattering branching conditions across button callbacks. Keep temporary field controllers in Hooks, but persist a draft or resume point in a dedicated provider or repository if the user must survive navigation or process death.
+For multi-step flows, model the steps and transitions as data or a small state machine. The controller validates the current step and chooses the next step; a `PageView` or router renders it. This is clearer than scattering branching conditions across button callbacks. Keep temporary field controllers in widget state, but persist a draft or resume point in a dedicated provider or repository if the user must survive navigation or process death.
 
 ## 4. Keep business rules in the domain and application layers
 
@@ -480,7 +480,7 @@ Architecture checks should fail CI if `domain/` imports Flutter, Riverpod, infra
 - **Ceremony without a rule:** Do not make a `UseCase` class for a one-line repository call solely to look clean.
 - **A giant `core/`:** Shared code should be proven shared. Otherwise it hides feature ownership.
 - **Transport-shaped domain:** Keep server DTOs and database rows outside business objects.
-- **Business state in Hooks:** Hooks are for widget lifetime; repositories and providers own canonical state.
+- **Business state in widgets:** Widget state is for local lifetime; repositories and providers own canonical state.
 - **Provider chains that obscure ownership:** Each provider should have a clear input, output, and lifetime. Avoid a global mutable provider as a substitute for a repository.
 - **Optimistic UI with no reconciliation:** Define rollback, conflict handling, and idempotency before showing success.
 - **Design tokens that are only suggestions:** Make reusable components the ordinary path for screens and audit direct colors, fonts, and spacing.
@@ -526,4 +526,3 @@ These are primary references for the framework and package behavior used above. 
 - [OWASP: Sensitive-data storage](https://mas.owasp.org/MASVS/controls/MASVS-STORAGE-1/)
 - [OWASP: Sensitive-data leakage](https://mas.owasp.org/MASVS/controls/MASVS-STORAGE-2/)
 - [OWASP: Data minimization](https://mas.owasp.org/MASVS/controls/MASVS-PRIVACY-1/)
-- [flutter_hooks: Package documentation](https://pub.dev/packages/flutter_hooks)

@@ -9,6 +9,7 @@ import '../features/tasks/domain/task.dart';
 import '../features/tasks/infrastructure/memory_task_server.dart';
 import '../features/tasks/infrastructure/task_api.dart';
 import '../features/tasks/infrastructure/task_repository.dart';
+import 'plugins.dart';
 
 export '../features/tasks/presentation/task_providers.dart';
 
@@ -16,12 +17,27 @@ final sessionCoordinatorProvider = Provider<SessionCoordinator>(
   (ref) => throw StateError('Bootstrap must supply SessionCoordinator'),
 );
 
+final templatePluginsProvider = Provider<TemplatePlugins>(
+  (ref) => const TemplatePlugins(),
+);
+
 final memoryServerProvider = Provider<MemoryTaskServer>(
-  (ref) => MemoryTaskServer(),
+  (ref) => MemoryTaskServer(
+    persistence: ref.watch(templatePluginsProvider).persistence,
+  ),
 );
 
 final taskApiFactoryProvider = Provider<TaskApi Function(SessionIdentity)>(
-  (ref) => ref.watch(memoryServerProvider).forAccount,
+  (ref) {
+    final plugins = ref.watch(templatePluginsProvider);
+    if (plugins.transport case final transport?) {
+      if (plugins.auth is DemoAuth) {
+        throw StateError('Replace demo authentication before connecting transport');
+      }
+      return transport;
+    }
+    return ref.watch(memoryServerProvider).forAccount;
+  },
 );
 
 final operationIdProvider = Provider<String Function()>((ref) {
@@ -45,10 +61,15 @@ class SessionController extends Notifier<SessionState> {
   }
 
   Future<void> activate(String account) async {
+    final identity = ref.read(templatePluginsProvider).auth.identityFor(account);
+    await activateIdentity(identity);
+  }
+
+  /// A production sign-in adapter invokes this only after authentication and
+  /// credential binding. SessionIdentity by itself grants no server access.
+  Future<void> activateIdentity(SessionIdentity identity) async {
     try {
-      await ref
-          .read(sessionCoordinatorProvider)
-          .activate(SessionIdentity(account));
+      await ref.read(sessionCoordinatorProvider).activate(identity);
     } on AppFailure {
       // The coordinator exposes a safe failure state through the subscription.
     }

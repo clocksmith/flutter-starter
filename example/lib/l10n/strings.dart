@@ -32,7 +32,12 @@ abstract final class Strings {
   static const switching = 'Switching account';
   static const accountA = 'Use account A';
   static const accountB = 'Use account B';
-  static const demo = 'Example app with synthetic accounts';
+  static const demo =
+      'Example app with synthetic accounts. Do not enter private data.';
+  static const localDemo =
+      'Local development workspace. Do not enter private data.';
+  static const openWorkspace = 'Open workspace';
+  static const closeWorkspace = 'Close workspace';
   static const rejectNext = 'Reject next completion';
   static const loseNext = 'Lose next response';
   static const failureArmed =

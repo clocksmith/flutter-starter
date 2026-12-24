@@ -63,6 +63,7 @@ class _PrivateShellState extends ConsumerState<_PrivateShell> {
   @override
   Widget build(BuildContext context) {
     final session = widget.session;
+    final recovery = ref.watch(templatePluginsProvider).showFailureControls;
     // The root navigator receives system back (Android back, predictive back)
     // and has only the home route, so a nested navigator must be handed the
     // pop or back would leave the app from any pushed route.
@@ -83,10 +84,14 @@ class _PrivateShellState extends ConsumerState<_PrivateShell> {
                       session: session,
                       taskId: id,
                       actions: _AccountActions(session: session),
-                      rejectNext: () =>
-                          _simulate(context, CompletionBehavior.reject),
-                      loseNext: () =>
-                          _simulate(context, CompletionBehavior.loseResponse),
+                      rejectNext: recovery
+                          ? () => _simulate(context, CompletionBehavior.reject)
+                          : null,
+                      loseNext: recovery
+                          ? () => _simulate(
+                              context, CompletionBehavior.loseResponse,
+                            )
+                          : null,
                     ),
                   ),
                 ),
@@ -114,17 +119,19 @@ class _AccountActions extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final auth = ref.watch(templatePluginsProvider).auth;
     final other = session.key.identity.accountId == 'A' ? 'B' : 'A';
     return ActionGroup(
       children: [
-        SecondaryAction(
-          label: other == 'A' ? Strings.accountA : Strings.accountB,
-          onPressed: () => unawaited(
-            ref.read(sessionStateProvider.notifier).activate(other),
+        if (!auth.singleWorkspace)
+          SecondaryAction(
+            label: other == 'A' ? Strings.accountA : Strings.accountB,
+            onPressed: () => unawaited(
+              ref.read(sessionStateProvider.notifier).activate(other),
+            ),
           ),
-        ),
         SecondaryAction(
-          label: Strings.signOut,
+          label: auth.singleWorkspace ? Strings.closeWorkspace : Strings.signOut,
           onPressed: () =>
               unawaited(ref.read(sessionStateProvider.notifier).signOut()),
         ),
@@ -138,32 +145,48 @@ class _SignIn extends ConsumerWidget {
   final bool failed;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => PageSurface(
-    title: Strings.title,
-    children: [
-      const SectionHeading(
-        title: Strings.welcome,
-        description: Strings.welcomeDetail,
-      ),
-      ContentCard(
-        children: [
-          const SectionHeading(title: Strings.chooseAccount),
-          BodyCopy(failed ? Strings.sessionFailure : Strings.demo),
-          ActionButton(
-            label: Strings.accountA,
-            pendingLabel: Strings.switching,
-            onPressed: () => unawaited(
-              ref.read(sessionStateProvider.notifier).activate('A'),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final auth = ref.watch(templatePluginsProvider).auth;
+    return PageSurface(
+      title: Strings.title,
+      children: [
+        const SectionHeading(
+          title: Strings.welcome,
+          description: Strings.welcomeDetail,
+        ),
+        ContentCard(
+          children: [
+            SectionHeading(
+              title: auth.singleWorkspace
+                  ? Strings.workspace
+                  : Strings.chooseAccount,
             ),
-          ),
-          SecondaryAction(
-            label: Strings.accountB,
-            onPressed: () => unawaited(
-              ref.read(sessionStateProvider.notifier).activate('B'),
+            BodyCopy(
+              failed
+                  ? Strings.sessionFailure
+                  : auth.singleWorkspace
+                  ? Strings.localDemo
+                  : Strings.demo,
             ),
-          ),
-        ],
-      ),
-    ],
-  );
+            ActionButton(
+              label: auth.singleWorkspace
+                  ? Strings.openWorkspace
+                  : Strings.accountA,
+              pendingLabel: Strings.switching,
+              onPressed: () => unawaited(
+                ref.read(sessionStateProvider.notifier).activate('A'),
+              ),
+            ),
+            if (!auth.singleWorkspace)
+              SecondaryAction(
+                label: Strings.accountB,
+                onPressed: () => unawaited(
+                  ref.read(sessionStateProvider.notifier).activate('B'),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
 }

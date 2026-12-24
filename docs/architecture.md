@@ -1,7 +1,7 @@
 # Architecture contract
 
 **Status:** Canonical ownership and lifecycle contract for this starter. The task
-reference is implemented with synthetic accounts and an in-memory server. The
+reference includes synthetic accounts, local transport with swappable persistence, and a separately opt-in HTTP adapter. The
 broader production capabilities described in the [design guide](guide.md)
 require their own adapters and device evidence; they are not implied by the
 starter's tests.
@@ -44,6 +44,8 @@ syntactic, deterministic policy checks, not a security sandbox or a proof that
 arbitrary business logic belongs in the correct layer. Review still owns business
 meaning; behavior tests own observable correctness. Do not add exemptions to
 accommodate misplaced code.
+
+All app-specific plugin choices live in one `TemplatePlugins` composition object. Auth supplies a verified identity (the included DemoAuth is synthetic only), persistence supplies an account/tenant-scoped development ledger, transport supplies a `TaskApi`, and recovery toggles only demo failure controls. Session revocation, deadlines and safe retry are mandatory. See [production adapters](../example/README.md#production-adapters).
 
 The reusable ui package has no core, account, repository, or provider dependency.
 `SessionGate` belongs to `example/lib/app/session_gate.dart`; applications copy

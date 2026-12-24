@@ -6,12 +6,18 @@ import 'package:flutter/widgets.dart'
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app/app.dart';
+import 'app/plugins.dart';
 import 'app/providers.dart';
+import 'features/tasks/infrastructure/task_persistence_platform.dart';
 
-void main() => runApp(const StarterRoot());
+void main() => runApp(
+  StarterRoot(plugins: TemplatePlugins(persistence: demoPersistence())),
+);
 
 class StarterRoot extends StatefulWidget {
-  const StarterRoot({super.key});
+  const StarterRoot({super.key, this.plugins = const TemplatePlugins()});
+
+  final TemplatePlugins plugins;
 
   @override
   State<StarterRoot> createState() => _StarterRootState();
@@ -31,6 +37,7 @@ class _StarterRootState extends State<StarterRoot> {
   Widget build(BuildContext context) => ProviderScope(
     overrides: [
       sessionCoordinatorProvider.overrideWithValue(coordinator),
+      templatePluginsProvider.overrideWithValue(widget.plugins),
       taskRepositoryProvider.overrideWith(createTaskRepository),
     ],
     child: const StarterApp(),

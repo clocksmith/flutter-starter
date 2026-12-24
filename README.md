@@ -1,6 +1,6 @@
-# Flutter starter
+# Flutter production template
 
-Reusable packages named **core** and **ui**, with a task example that consumes their public APIs.
+A reusable application template, not an empty scaffold. Reusable packages named **core** and **ui**, with a task example that consumes their public APIs.
 
 The project targets Flutter **3.47.5 stable**, Dart **3.13.4**, and Riverpod **3.4.3** in the example. `.flutter-version` records the Flutter pin; `pubspec.lock` records dependency resolution. Set your Flutter version manager or CI to this pin.
 
@@ -12,6 +12,23 @@ The project targets Flutter **3.47.5 stable**, Dart **3.13.4**, and Riverpod **3
 | `tool` | Formatting, analysis, boundary checks, tests, independent consumer verification |
 
 Neither package requires Riverpod. The example demonstrates one root ProviderScope and explicit session dependencies. Task caches, optimistic completion, idempotency, and conflict rules belong to the example feature.
+
+## Composition plugins
+
+Replace or disable these at `example/lib/app/plugins.dart` / `StarterRoot(plugins: …)`; keep the same domain and UI.
+
+| Plugin | Included reference | Replace or disable |
+|---|---|---|
+| Auth | Synthetic account A/B selector and revocable sessions | `DemoAuth(singleWorkspace: true)` removes account switching without removing the local session lifetime. For production replace `AuthPlugin` and the sign-in UI; only a verified principal activates the session. |
+| Persistence | Account/tenant-scoped demo task ledger and idempotency receipts | Browser local storage by default; native uses an explicit private development directory. `STARTER_EPHEMERAL=true` disables durable storage. Inject `TaskPersistence` to use another store. |
+| Transport | Local task server with the same `TaskApi` contract as network transport | Supply an authenticated, account-bound `HttpTaskApi` or your own adapter. The template default makes no network requests; explicitly supplied transport rejects demo auth. |
+| Recovery | Retry, optimistic write reconciliation, and session cleanup; deterministic failure controls | Set `recovery: false` to hide the failure simulation controls. Correctness guarantees remain active. |
+
+Browser demo data persists across reload. For native development choose a writable app-private directory with `flutter run --dart-define=STARTER_DATA_DIR=/your/private/dev-data`; without a directory the local ledger is in memory. No demo storage is secure or multi-writer. Do not enter real personal data or credentials.
+
+The [plugin contract and HTTP wire format](example/README.md#production-adapters) identify what is included and what the product must supply.
+
+**Validation status:** the new plugin code and regression fixtures require a fresh full check on the pinned Flutter 3.47.5 SDK. The previous installation was lost on restart; no new test, analysis, formatting, lockfile resolution, or device result is claimed.
 
 ## Run and verify
 
@@ -86,7 +103,7 @@ The example composition's `SessionGate` keys the private subtree by the full ses
 
 ## Data and diagnostics
 
-The example persists no task data, notes, credentials, or pending writes. Authentication is a synthetic A/B switch. Core intentionally does not choose a credential plugin or database for consumers. Production apps must implement authentication, credential refresh, secure storage, authorization, retention, and backup rules appropriate to their product.
+The example can persist committed synthetic task data and server-side replay receipts through its local persistence plugin. It does not persist unsent drafts, client pending writes, credentials, or sign-in sessions. Authentication is a synthetic A/B switch. Core intentionally does not choose a credential plugin or database for consumers. Production apps must implement real authentication, secure credential handling, authorization, retention, backups, and durable offline queues appropriate to their product.
 
 `Diagnostics` accepts fixed operation/outcome enums, a failure category, and a duration. It accepts no text, IDs, bodies, or exception objects. `AppFailure.cause` may be retained for local debugging but is excluded from its string representation and diagnostic events. A failing diagnostic sink does not fail a user action. These protections apply only to calls using this API; configure HTTP loggers and crash SDKs separately.
 
