@@ -5,10 +5,8 @@ import 'package:test/test.dart';
 
 /// Characters drawn as emoji by default, pictographs, and the selector that
 /// turns a symbol into one.
-final _emoji = RegExp(
-  r'[\p{Emoji_Presentation}\u{1F000}-\u{1FAFF}\u{FE0F}]',
-  unicode: true,
-);
+const _pattern = r'[\p{Emoji_Presentation}\u{1F000}-\u{1FAFF}\u{FE0F}]';
+final _emoji = RegExp(_pattern, unicode: true);
 
 void main() {
   test('no text file contains an emoji (AGENTS.md)', () {
