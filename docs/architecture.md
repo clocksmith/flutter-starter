@@ -11,8 +11,8 @@ starter's tests.
 | Boundary | Current path | Allowed responsibility |
 |---|---|---|
 | Domain | `example/lib/features/*/domain/` | Pure Dart models and repository contracts |
-| Application, when needed | `example/lib/features/*/application/` | Business operations over domain contracts, never concrete adapters |
-| Infrastructure | `example/lib/features/*/infrastructure/` | API adapters, persistence/device access, repository reconciliation |
+| Application, when needed | `example/lib/features/*/application/`, `example/lib/application/` | Business operations over domain contracts, never concrete adapters |
+| Infrastructure | `example/lib/features/*/infrastructure/`, `example/lib/infrastructure/` | API adapters, persistence/device access, repository reconciliation |
 | Presentation | `example/lib/features/*/presentation/` | Contract-typed state projections, local drafts, and callbacks into ui components |
 | Composition | `example/lib/app/`, `example/lib/main.dart` | Provider overrides, concrete adapter assembly, routes, session gates |
 | Design system | `packages/ui/`, `example/lib/design_system/` | Visual components, layout, tokens, interaction and accessibility; app branding |
