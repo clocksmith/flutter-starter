@@ -171,9 +171,19 @@ List<String> checkSources(
         }
       }
     }
+    result.unit.accept(
+      _SymbolVisitor((policy['loggingSymbols'] as List).cast<String>().toSet(), (
+        node,
+        name,
+      ) {
+        errors.add(
+          '$path:${result.lineInfo.getLocation(node.offset).lineNumber}: record a DiagnosticEvent instead of printing ($name)',
+        );
+      }),
+    );
     if (rules['deviceAccess'] != true) {
       result.unit.accept(
-        _VisualVisitor((policy['deviceSymbols'] as List).cast<String>().toSet(), (
+        _SymbolVisitor((policy['deviceSymbols'] as List).cast<String>().toSet(), (
           node,
           name,
         ) {
@@ -185,7 +195,7 @@ List<String> checkSources(
     }
     if (layer == 'presentation' || layer == 'composition') {
       result.unit.accept(
-        _VisualVisitor((policy['visualSymbols'] as List).cast<String>().toSet(), (
+        _SymbolVisitor((policy['visualSymbols'] as List).cast<String>().toSet(), (
           node,
           name,
         ) {
@@ -220,8 +230,8 @@ List<String> checkSources(
   return errors..sort();
 }
 
-class _VisualVisitor extends RecursiveAstVisitor<void> {
-  _VisualVisitor(this.symbols, this.report);
+class _SymbolVisitor extends RecursiveAstVisitor<void> {
+  _SymbolVisitor(this.symbols, this.report);
   final Set<String> symbols;
   final void Function(AstNode, String) report;
 

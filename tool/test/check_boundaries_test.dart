@@ -247,6 +247,20 @@ const documentation = "import 'dart:io'; TextStyle Color";
     },
   );
 
+  test('debug printing is refused in every layer, including adapters', () {
+    for (final path in [
+      adapter,
+      screen,
+      'packages/ui/lib/src/component.dart',
+    ]) {
+      expect(
+        check({path: 'void show(Object note) => debugPrint(note);'}),
+        contains(contains('record a DiagnosticEvent')),
+      );
+    }
+    expect(check({domain: '// debugPrint is refused'}), isEmpty);
+  });
+
   test('composition imports expose lifecycle and navigation, not visual primitives', () {
     expect(
       check({

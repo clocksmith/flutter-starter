@@ -28,8 +28,6 @@ Browser demo data persists across reload. For native development choose a writab
 
 The [plugin contract and HTTP wire format](example/README.md#production-adapters) identify what is included and what the product must supply.
 
-**Validation status:** the new plugin code and regression fixtures require a fresh full check on the pinned Flutter 3.47.5 SDK. The previous installation was lost on restart; no new test, analysis, formatting, lockfile resolution, or device result is claimed.
-
 ## Run and verify
 
 Put Flutter 3.47.5 on PATH, then:

@@ -253,6 +253,12 @@
     "Builder",
     "runApp"
   ],
+  "loggingSymbols": [
+    "debugPrint",
+    "debugPrintStack",
+    "debugPrintSynchronously",
+    "debugPrintThrottled"
+  ],
   "deviceSymbols": [
     "Platform",
     "Process",
