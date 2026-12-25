@@ -313,7 +313,7 @@ void main() {
       final externalApi = _CompletedElsewhereApi(apiA);
       final repo = repository(externalApi);
       await repo.refresh('1');
-      externalApi.loseNextWrite = true;
+      externalApi.failNextWrite = FailureKind.unavailable;
       await expectLater(
         repo.complete('1', 'My note'),
         throwsA(isA<AppFailure>()),
@@ -334,6 +334,104 @@ void main() {
       expect(conflicted.failure, FailureKind.conflict);
     },
   );
+
+  test(
+    'a refused completion still says conflict after the newer task is read',
+    () async {
+      final base = MemoryTaskServer(latency: Duration.zero);
+      final api = _CompletedElsewhereApi(
+        base.forAccount(const SessionIdentity('A')),
+      );
+      final repo = repository(api);
+      await repo.refresh('1');
+      api.failNextWrite = FailureKind.conflict;
+      api.externalTask = const Task(
+        id: '1',
+        title: 'Task',
+        revision: 9,
+        versionToken: 'v9',
+        completed: true,
+        note: 'Completed by someone else',
+      );
+      await expectLater(
+        repo.complete('1', 'My note'),
+        throwsA(isA<AppFailure>()),
+      );
+      final shown = await repo
+          .watch('1')
+          .firstWhere((resource) => resource.task!.completed)
+          .timeout(const Duration(seconds: 5));
+      expect(shown.task!.note, 'Completed by someone else');
+      expect(shown.needsRetry, isFalse);
+      expect(shown.failure, FailureKind.conflict);
+
+      await repo.refresh('1');
+      expect((await repo.watch('1').first).failure, isNull);
+    },
+  );
+
+  group('a conflict is not cleared by a read in the background', () {
+    const elsewhere = Task(
+      id: '1',
+      title: 'Task',
+      revision: 9,
+      versionToken: 'v9',
+      completed: true,
+      note: 'Completed by someone else',
+    );
+    late _QueuedReadApi api;
+    late SessionTaskRepository repo;
+    setUp(() async {
+      api = _QueuedReadApi();
+      repo = repository(api);
+      final read = repo.refresh('1');
+      api.reads.single.complete(_task(revision: 1, title: 'Task'));
+      await read;
+    });
+    Future<FailureKind?> failure() async =>
+        (await repo.watch('1').first).failure;
+    Future<void> refuse(FailureKind kind) {
+      api.refusal = kind;
+      return expectLater(
+        repo.complete('1', 'My note'),
+        throwsA(isA<AppFailure>()),
+      );
+    }
+
+    test('when a slow list read ends last', () async {
+      final list = repo.refreshList();
+      await refuse(FailureKind.conflict);
+      api.reads[1].complete(elsewhere);
+      await pumpEventQueue();
+      api.lists.single.complete([elsewhere]);
+      await list;
+      expect(await failure(), FailureKind.conflict);
+    });
+
+    test('when two reads find a task whose answer was lost', () async {
+      await refuse(FailureKind.unavailable);
+      final list = repo.refreshList();
+      final read = repo.refresh('1');
+      api.lists.single.complete([elsewhere]);
+      await list;
+      api.reads[1].complete(elsewhere);
+      await read;
+      expect(await failure(), FailureKind.conflict);
+    });
+
+    test(
+      'when the first read fails and a list brings the newer task',
+      () async {
+        await refuse(FailureKind.conflict);
+        api.reads[1].completeError(const AppFailure(FailureKind.unavailable));
+        await pumpEventQueue();
+        final list = repo.refreshList();
+        api.lists.single.complete([elsewhere]);
+        await list;
+        expect(await failure(), FailureKind.conflict);
+      },
+    );
+  });
 
   test('a server that never answers is reported unavailable and a completion stays retryable', () async {
     final api = ControlledApi();
@@ -405,7 +503,7 @@ void main() {
 final class _CompletedElsewhereApi implements TaskApi {
   _CompletedElsewhereApi(this.inner);
   final TaskApi inner;
-  bool loseNextWrite = false;
+  FailureKind? failNextWrite;
   Task? externalTask;
 
   @override
@@ -421,9 +519,9 @@ final class _CompletedElsewhereApi implements TaskApi {
     required String etag,
     required String operationId,
   }) async {
-    if (loseNextWrite) {
-      loseNextWrite = false;
-      throw const AppFailure(FailureKind.unavailable);
+    if (failNextWrite case final kind?) {
+      failNextWrite = null;
+      throw AppFailure(kind);
     }
     return inner.complete(id, note: note, etag: etag, operationId: operationId);
   }
@@ -434,8 +532,16 @@ Task _task({required int revision, required String title}) =>
 
 final class _QueuedReadApi implements TaskApi {
   final reads = <Completer<Task>>[];
+  final lists = <Completer<List<Task>>>[];
+  FailureKind refusal = FailureKind.conflict;
+
   @override
-  Future<List<Task>> list() async => [];
+  Future<List<Task>> list() {
+    final list = Completer<List<Task>>();
+    lists.add(list);
+    return list.future;
+  }
+
   @override
   Future<Task> read(String id) {
     final read = Completer<Task>();
@@ -449,5 +555,5 @@ final class _QueuedReadApi implements TaskApi {
     required String note,
     required String etag,
     required String operationId,
-  }) => throw UnimplementedError();
+  }) async => throw AppFailure(refusal);
 }

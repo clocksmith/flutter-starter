@@ -125,7 +125,7 @@ final class SessionTaskRepository implements TaskRepository {
   @override
   Stream<TaskResource> watch(String id) => _watch(() => _resource(id), () {
     if (!_confirmed.containsKey(id) && !_loading.contains(id)) {
-      unawaited(_ignoreFailure(refresh(id)));
+      unawaited(_ignoreFailure(_read(id)));
     }
   });
 
@@ -139,7 +139,7 @@ final class SessionTaskRepository implements TaskRepository {
       final pendingOp = _operations.remove(task.id);
       if (pendingOp != null && latest.note != pendingOp.note) {
         _failures[task.id] = FailureKind.conflict;
-      } else {
+      } else if (_failures[task.id] != FailureKind.conflict) {
         _failures.remove(task.id);
       }
     }
@@ -193,7 +193,14 @@ final class SessionTaskRepository implements TaskRepository {
   }
 
   @override
-  Future<void> refresh(String id) async {
+  Future<void> refresh(String id) {
+    // A conflict stays until the user refreshes or tries again, so a read in
+    // the background cannot hide why the note was not saved.
+    if (_failures[id] == FailureKind.conflict) _failures.remove(id);
+    return _read(id);
+  }
+
+  Future<void> _read(String id) async {
     _checkActive();
     final generation = (_readGenerations[id] ?? 0) + 1;
     _readGenerations[id] = generation;
@@ -308,7 +315,7 @@ final class SessionTaskRepository implements TaskRepository {
           _operations.remove(id);
         }
         if (kind == FailureKind.conflict) {
-          unawaited(_ignoreFailure(refresh(id)));
+          unawaited(_ignoreFailure(_read(id)));
         }
         diagnostics.record(
           DiagnosticEvent(

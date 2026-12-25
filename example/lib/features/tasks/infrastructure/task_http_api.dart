@@ -62,15 +62,7 @@ final class HttpTaskApi implements TaskApi {
         }, body: body),
       );
       if (response.status < 200 || response.status >= 300) {
-        throw AppFailure(switch (response.status) {
-          401 => FailureKind.unauthenticated,
-          403 => FailureKind.forbidden,
-          409 || 412 => FailureKind.conflict,
-          400 || 404 || 422 => FailureKind.validation,
-          408 || 429 => FailureKind.unavailable,
-          >= 500 => FailureKind.unavailable,
-          _ => FailureKind.unexpected,
-        });
+        throw AppFailure(failureForStatus(response.status));
       }
       return jsonDecode(response.body);
     } on AppFailure {

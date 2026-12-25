@@ -8,7 +8,7 @@ Matcher _fails(FailureKind kind) =>
 
 void main() {
   test('server errors are not reported as a mistake in the request', () {
-    for (final status in [500, 502, 503, 504, 429]) {
+    for (final status in [500, 502, 503, 504, 408, 429]) {
       expect(
         failureForStatus(status),
         FailureKind.unavailable,
@@ -21,6 +21,8 @@ void main() {
     expect(failureForStatus(401), FailureKind.unauthenticated);
     expect(failureForStatus(403), FailureKind.forbidden);
     expect(failureForStatus(409), FailureKind.conflict);
+    expect(failureForStatus(412), FailureKind.conflict);
+    expect(failureForStatus(302), FailureKind.unexpected);
   });
 
   test('a success status is not a failure', () {

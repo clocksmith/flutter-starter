@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:starter_example/app/plugins.dart';
 import 'package:starter_example/features/tasks/infrastructure/memory_task_server.dart';
 import 'package:starter_example/features/tasks/infrastructure/task_http_api.dart';
+import 'package:starter_example/features/tasks/infrastructure/task_http_client.dart';
 import 'package:starter_example/features/tasks/infrastructure/task_persistence.dart';
 import 'package:starter_example/features/tasks/infrastructure/task_persistence_io.dart';
 
@@ -158,6 +159,68 @@ void main() {
       expect(sent.headers['Idempotency-Key'], 'op');
       expect(jsonDecode(sent.body!), {'note': 'done'});
       expect(task.versionToken, '"v8"');
+    },
+  );
+
+  test(
+    'the native client sends UTF-8 and headers, and follows no redirect',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      const note = 'Готово 完成';
+      final received = <String>[];
+      server.listen((request) async {
+        received.add(await utf8.decoder.bind(request).join());
+        received.add(request.headers.value('authorization') ?? '');
+        received.add(request.headers.value('if-match') ?? '');
+        final response = request.response;
+        if (request.uri.path.endsWith('/moved')) {
+          response.statusCode = HttpStatus.found;
+          response.headers.set('location', '/api/tasks/1');
+        } else {
+          response.headers.contentType = ContentType.json;
+          response.write(
+            jsonEncode({
+              'id': '1',
+              'title': 'Task',
+              'revision': 8,
+              'versionToken': 'v8',
+              'completed': true,
+              'note': note,
+            }),
+          );
+        }
+        await response.close();
+      });
+      final api = HttpTaskApi(
+        baseUri: Uri.parse('http://127.0.0.1:${server.port}/api/'),
+        send: createTaskHttpSend(credentials: () => {'Authorization': 'test'}),
+      );
+      final task = await api.complete(
+        '1',
+        note: note,
+        etag: 'v7',
+        operationId: 'op',
+      );
+      expect(task.note, note);
+      expect(received, [
+        jsonEncode({'note': note}),
+        'test',
+        'v7',
+      ]);
+
+      received.clear();
+      await expectLater(
+        api.read('moved'),
+        throwsA(
+          isA<AppFailure>().having(
+            (error) => error.kind,
+            'kind',
+            FailureKind.unexpected,
+          ),
+        ),
+      );
+      expect(received, hasLength(3));
     },
   );
 

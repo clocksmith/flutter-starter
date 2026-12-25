@@ -4,17 +4,22 @@ import 'failure.dart';
 
 /// The failure category for a non-2xx HTTP status.
 ///
-/// A failing or overloaded service (5xx, 429) is [FailureKind.unavailable]:
-/// the request itself may be fine and can be retried. Only the remaining 4xx
-/// statuses say the request was wrong.
+/// A failing, slow or overloaded service (5xx, 408, 429) is
+/// [FailureKind.unavailable]: the request itself may be fine and can be
+/// retried. A stale version (409, 412) is [FailureKind.conflict]. The remaining
+/// 4xx statuses say the request was wrong. Anything else, such as a redirect
+/// the client did not follow, is [FailureKind.unexpected].
 FailureKind failureForStatus(int status) {
   if (status >= 200 && status < 300) {
     throw ArgumentError.value(status, 'status', 'is a success status');
   }
   if (status == 401) return FailureKind.unauthenticated;
   if (status == 403) return FailureKind.forbidden;
-  if (status == 409) return FailureKind.conflict;
-  if (status == 429 || status >= 500) return FailureKind.unavailable;
+  if (status == 409 || status == 412) return FailureKind.conflict;
+  if (status == 408 || status == 429 || status >= 500) {
+    return FailureKind.unavailable;
+  }
+  if (status < 400) return FailureKind.unexpected;
   return FailureKind.validation;
 }
 

@@ -16,7 +16,8 @@ TaskHttpSend platformTaskHttpSend(Map<String, String> Function() credentials) =>
         for (final entry in {...credentials(), ...request.headers}.entries) {
           outgoing.headers.set(entry.key, entry.value);
         }
-        if (request.body case final body?) outgoing.write(body);
+        // Not `write`, which encodes as Latin-1 and fails on other characters.
+        if (request.body case final body?) outgoing.add(utf8.encode(body));
         final response = await outgoing.close();
         return TaskHttpResponse(
           response.statusCode,
